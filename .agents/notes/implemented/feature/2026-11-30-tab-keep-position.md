@@ -26,7 +26,9 @@ Status: implemented
 
 ## Consequences
 
-切回其他 tab 不再自动拉取最新数据，页面显示的是离开时的内容与位置；首页有更新提示时需再次点击当前 tab 才刷新。位置以 item index 加 offset 保存，内容增删或账号数据变化时是近似恢复。个人页折叠头以像素整数保存，配置变更后按可用高度夹紧。本机缺少 JDK 17 与 Android SDK，未执行编译和真机回归。
+切回其他 tab 不再自动拉取最新数据，页面显示的是离开时的内容与位置；首页有更新提示时需再次点击当前 tab 才刷新。位置以 item index 加 offset 保存，内容增删或账号数据变化时是近似恢复。个人页折叠头以像素整数保存，配置变更后按可用高度夹紧。
+
+Store 的 `page` / `savePage` 与 `position` / `savePosition` 一律以**字符串作用域键**寻址（首页 `home`、消息 `notifications`、社区 `directory-tab:*` / `directory-home:*`、个人 `profile:*`），只有 `reselect` / `revision` 使用 Int tab 下标。首版误把 `page` 的 map 与签名写成 Int，四个页面却传字符串键，导致 `compileDebugKotlin` 报 6 处 Argument type mismatch；已统一为字符串键修复。本机缺少 JDK 17 与 Android SDK，编译由云端 Actions 验证；真机回归仍未执行。
 
 ## Testing
 
