@@ -88,11 +88,25 @@ fun FeedScreen(state: FeedState, user: Member?, select: (String) -> Unit, refres
             it.key to if (it.key == FeedFilter.NEW.value && state.newCount != null) "新 (${state.newCount})" else it.label
         }
         key(user?.id, user?.unifiedNew) {
-            val pager = rememberPagerState(initialPage = tabs.indexOfFirst { it.first == state.filter }.coerceAtLeast(0), pageCount = { tabs.size })
+            val store = LocalTabNavigationStore.current
+            val savedPage = store?.page("home")
+            val initialPagerPage = savedPage?.takeIf { it < tabs.size }
+                ?: tabs.indexOfFirst { it.first == state.filter }.coerceAtLeast(0)
+            val pager = rememberPagerState(initialPage = initialPagerPage, pageCount = { tabs.size })
             val scope = rememberCoroutineScope()
             val currentSelect by rememberUpdatedState(select)
             val currentCategories by rememberUpdatedState(categories)
             var directoryVisited by rememberSaveable { mutableStateOf(false) }
+            DisposableEffect(store) {
+                onDispose { store?.savePage("home", pager.settledPage) }
+            }
+            val mountedRevision = remember(store) { store?.revision(0) ?: 0L }
+            LaunchedEffect(store?.revision(0) ?: 0L) {
+                if ((store?.revision(0) ?: 0L) <= mountedRevision) return@LaunchedEffect
+                resetHeader()
+                pager.scrollToPage(tabs.indexOfFirst { it.first == state.filter }.coerceAtLeast(0))
+                refresh()
+            }
             LaunchedEffect(pager, tabs.map { it.first }) {
                 val selectedIndex = tabs.indexOfFirst { it.first == state.filter }.coerceAtLeast(0)
                 if (pager.currentPage != selectedIndex) pager.scrollToPage(selectedIndex)
@@ -185,8 +199,10 @@ internal fun FeedPage(state: FeedState, active: Boolean, scrollToTop: () -> Unit
     expandHeader: suspend () -> Unit = { scrollToTop() }, contentTopPadding: Dp = 0.dp) {
     val ignored = com.kudo.android.ui.topic.LocalIgnoredUsers.current
     val visibleTopics = state.topics.filterNot { it.author?.username?.lowercase(java.util.Locale.ROOT) in ignored }
-        val listState = rememberLazyListState()
+        val store = LocalTabNavigationStore.current
         val scrollContext = "${state.accountId}:${state.filter}"
+        val savedPosition = store?.position(scrollContext)
+        val listState = rememberLazyListState(savedPosition?.first ?: 0, savedPosition?.second ?: 0)
         var previousContext by rememberSaveable { mutableStateOf(scrollContext) }
         var consumedScrollRequest by rememberSaveable { mutableLongStateOf(0L) }
         LaunchedEffect(scrollContext, state.scrollToTopRequest) {
@@ -195,6 +211,29 @@ internal fun FeedPage(state: FeedState, active: Boolean, scrollToTop: () -> Unit
                 scrollToTop()
                 previousContext = scrollContext
                 consumedScrollRequest = state.scrollToTopRequest
+            }
+        }
+        val restoreIndex = savedPosition?.first ?: 0
+        val restoreOffset = savedPosition?.second ?: 0
+        var restored by remember { mutableStateOf(false) }
+        LaunchedEffect(visibleTopics.size, restoreIndex) {
+            if (!restored && restoreIndex > 0 && visibleTopics.size > restoreIndex) {
+                listState.scrollToItem(restoreIndex, restoreOffset)
+                restored = true
+            }
+        }
+        val mountedRevision = remember(store) { store?.revision(0) ?: 0L }
+        LaunchedEffect(store?.revision(0) ?: 0L) {
+            if ((store?.revision(0) ?: 0L) > mountedRevision) {
+                listState.scrollToItem(0)
+                restored = true
+            }
+        }
+        DisposableEffect(store, scrollContext) {
+            onDispose {
+                if (store != null && listState.firstVisibleItemIndex > 0) {
+                    store.savePosition(scrollContext, listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
+                }
             }
         }
         val nearEnd by remember { derivedStateOf { val info = listState.layoutInfo; info.totalItemsCount > 3 && (info.visibleItemsInfo.lastOrNull()?.index ?: 0) >= info.totalItemsCount - 3 } }

@@ -11,8 +11,8 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -196,14 +196,14 @@ internal fun NavGraphBuilder.topicDetailComposable(
     composable(route, arguments,
         enterTransition = {
             if (targetState.hasTopicTransition()) EnterTransition.None
-            else fadeIn(tween(280)) + scaleIn(tween(280, easing = FastOutSlowInEasing), initialScale = 0.97f)
+            else slideInHorizontally(tween(300)) { it } + fadeIn(tween(220))
         },
         popEnterTransition = {
-            fadeIn(tween(220)) + scaleIn(tween(220, easing = FastOutSlowInEasing), initialScale = 0.98f)
+            slideInHorizontally(tween(300)) { -it / 4 } + fadeIn(tween(220))
         },
         popExitTransition = {
             if (initialState.hasTopicTransition()) ExitTransition.None
-            else fadeOut(tween(220)) + scaleOut(tween(220, easing = FastOutSlowInEasing), targetScale = 0.98f)
+            else slideOutHorizontally(tween(300)) { it } + fadeOut(tween(200))
         }) { entry ->
         AvatarTransitionScene(entry, this) { TopicTransitionDetail(entry, this) { content(entry) } }
     }

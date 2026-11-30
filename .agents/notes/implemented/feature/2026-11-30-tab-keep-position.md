@@ -1,0 +1,33 @@
+# Agent Note: 底部导航切换保留浏览位置与再次点击刷新
+
+Status: implemented
+
+## Problem
+
+四个底部页面由 root destination 内的 `when(selected)` 直接切换，离开的页面被移出 composition，内部的 LazyListState、PagerState 与折叠状态随之丢失，切回时从顶部开始。同时存在多处切页即刷新的链路：消息页在 selected 变化时重载第一页，社区目录超过 60 秒 TTL 会重载，个人页每次进入重新拉资料。用户希望切换只换页面并保留目标页浏览位置，只有再次点击当前页对应按钮才回顶并刷新。
+
+## Decision
+
+在 root destination 内以 `remember(account.user?.id)` 持有 TabNavigationStore，经 CompositionLocal 提供给四个页面。Store 按字符串键保存首页、社区目录、消息与个人页的列表首项索引/偏移、Pager 页码以及每个 tab 的 reselect 序号；账号切换即重建 Store，位置不跨账号复用。四个页面创建列表状态时以保存值作为初始 index/offset，并在数据就绪后显式 scrollToItem 恢复，避免异步加载导致初始偏移失效。dispose 时回写当前位置。
+
+底栏点击回调改为：点击不同页只赋值 selected；点击当前页调用 `reselect(tab)` 递增序号。各页面以挂载时的序号为基线，只在序号增大时回顶并刷新，避免切回页面重建时重放上一次刷新。首页还重置折叠页头并同步筛选页；社区目录与消息页滚动到顶部后刷新；个人页回顶、收起折叠头并重新拉资料。首页 categories 子页复用社区目录组件但用 `inHome` 区分作用域键，且不响应 tab 1 的 reselect。
+
+切页链路的自动刷新收敛：消息页只在账号变化时加载一次，社区目录账号同步与加载解耦，仅在无数据时首次加载而非按 60 秒 TTL 重载，ON_RESUME 只同步账号；手动下拉刷新保持可用。首页新内容提示不再因切回 tab 0 自动刷新，用户再次点击当前 tab 才触发。
+
+## Existing note audit
+
+检索 refreshFromNavigation、loadNotices、切 tab 与回顶：[首页新数据提示](../../implemented/feature/2026-10-08-home-live-refresh.md)的“底栏点击刷新先回首页和顶部”被本篇部分取代，保留 MessageBus 提示、差异检查与主动刷新本身；[返回列表保持阅读现场](../../implemented/bug-fix/2026-10-11-feed-return-stability.md)的显式回顶请求继续保留，本篇只改变底栏触发时机；[快速回顶](../../implemented/feature/2026-10-11-quick-scroll-to-top.md)与[社区目录](../../implemented/feature/2026-10-15-community-directory.md)的状态机制被复用，不改变其行为。
+
+## Alternatives considered
+
+- 四页常驻 composition 只切换可见性：滚动状态天然保留，但液态玻璃 backdrop 会采样隐藏页，启动即同时触发四个页面的加载，且回顶按钮的 target 会竞争；不采用。
+- 把位置写入各 ViewModel：贴合既有 SearchViewModel 模式，但四个页面分属三个 ViewModel 且个人页数据为局部状态，需要穿透大量参数；改用 root 作用域的集中 Store。
+- 只去掉自动刷新、不保存位置：改动最小，但切回仍从顶部开始，不满足主要诉求。
+
+## Consequences
+
+切回其他 tab 不再自动拉取最新数据，页面显示的是离开时的内容与位置；首页有更新提示时需再次点击当前 tab 才刷新。位置以 item index 加 offset 保存，内容增删或账号数据变化时是近似恢复。个人页折叠头以像素整数保存，配置变更后按可用高度夹紧。本机缺少 JDK 17 与 Android SDK，未执行编译和真机回归。
+
+## Testing
+
+待执行：四个 tab 各自滚动后切走切回保持位置、首页分页与折叠头恢复、社区类别/标签双页与展开列表恢复、消息三分组与分页恢复、个人页折叠头恢复、再次点击当前 tab 回顶并刷新、切回不触发重复刷新、账号切换位置隔离、配置变更与横竖屏、浅深色及三种材质。

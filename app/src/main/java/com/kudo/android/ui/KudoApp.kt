@@ -6,6 +6,8 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.foundation.focusGroup
@@ -205,14 +207,17 @@ fun KudoApp(app: AppContainer, incomingUrl: String? = null, linkSequence: Long =
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.TopCenter) {
                 TopicTransitionHost(topicTransitions, avatarTransitions) {
                 NavHost(nav, "root", Modifier.widthIn(max = 840.dp).fillMaxSize(),
-                    enterTransition = { fadeIn(tween(280)) }, exitTransition = { fadeOut(tween(180)) },
-                    popEnterTransition = { fadeIn(tween(220)) }, popExitTransition = { fadeOut(tween(220)) }) {
+                    enterTransition = { slideInHorizontally(tween(300)) { it } + fadeIn(tween(220)) },
+                    exitTransition = { slideOutHorizontally(tween(300)) { -it / 4 } + fadeOut(tween(180)) },
+                    popEnterTransition = { slideInHorizontally(tween(300)) { -it / 4 } + fadeIn(tween(220)) },
+                    popExitTransition = { slideOutHorizontally(tween(300)) { it } + fadeOut(tween(200)) }) {
                     topicListComposable("root") {
                         val directory = model("community-directory") { CommunityDirectoryViewModel(app.repository) }
                         val feed = model("feed") { FeedViewModel(app.repository, initialUser = account.user, updates = DiscourseMessageBus(app.client, userAgent = app.userAgent, route = app.network::client), initialHomeTabs = configuredHomeTabs, autoLoad = sessionStable) }
                         val state by feed.state.collectAsStateWithLifecycle()
                         val pages by feed.pages.collectAsStateWithLifecycle()
                         val backdrop = rememberLayerBackdrop()
+                        val tabNavigation = remember(account.user?.id) { TabNavigationStore() }
                         ObserveHomeUpdates(feed, account.user, selected == 0, configuredHomeTabs, sessionStable)
                         LaunchedEffect(feed) {
                             feed.refreshEvents.collect { count ->
@@ -223,9 +228,10 @@ fun KudoApp(app: AppContainer, incomingUrl: String? = null, linkSequence: Long =
                         LaunchedEffect(readingEpoch, account.user?.id) {
                             feed.refreshReadListsIfRequested(readingEpoch, account.user?.id)
                         }
-                        LaunchedEffect(selected, account.user?.id) {
-                            if (selected == 3) account.loadNotices()
+                        LaunchedEffect(account.user?.id) {
+                            if (selected == 3 && account.user != null) account.loadNotices()
                         }
+                        CompositionLocalProvider(LocalTabNavigationStore provides tabNavigation) {
                         CompositionLocalProvider(LocalQuickScrollBottomPadding provides
                             (WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 88.dp)) {
                         HomeUpdateHost(homeUpdate, selected == 0 && !com.kudo.android.BuildConfig.DEBUG, ::openBrowser) {
@@ -255,9 +261,10 @@ fun KudoApp(app: AppContainer, incomingUrl: String? = null, linkSequence: Long =
                                 }
                             }
                             GlassNavigation(selected, {
-                                selected = it
-                                if (it == 0 && state.forUser(account.user).hasUpdates) feed.refreshFromNavigation()
+                                if (it == selected) tabNavigation.reselect(it)
+                                else selected = it
                             }, { if (display.navigationAction == NavigationAction.SEARCH) nav.navigate("search") else editor() }, backdrop, display.glass, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(20.dp).widthIn(max = 530.dp).fillMaxWidth(), homeHasUpdates = state.forUser(account.user).hasUpdates, action = display.navigationAction, unreadCount = account.unreadCount)
+                        }
                         }
                         }
                         }

@@ -57,13 +57,14 @@ internal fun CommunityDirectoryHost(model: CommunityDirectoryViewModel, accountI
     login: () -> Unit, openCategory: (Category) -> Unit, openTag: (TopicTag) -> Unit,
     openWeb: (String) -> Unit, inHome: Boolean = false, active: Boolean = true) {
     val state by model.state.collectAsStateWithLifecycle()
-    LaunchedEffect(accountId, sessionReady, active) {
+    LaunchedEffect(accountId) {
         model.useAccount(accountId)
-        if (sessionReady && active) model.loadIfStale()
+    }
+    LaunchedEffect(accountId, sessionReady) {
+        if (sessionReady && active) model.load(refresh = false)
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         model.useAccount(accountId)
-        if (sessionReady && active) model.loadIfStale()
     }
     CommunityDirectoryScreen(state.forAccount(accountId).let { if (sessionReady) it else it.copy(loading = true) }, { model.load(refresh = true) }, login,
         { model.loadTags() }, { model.loadTags(refresh = true) }, openCategory, { entry ->
@@ -80,16 +81,40 @@ internal fun CommunityDirectoryScreen(state: CommunityDirectoryState, refresh: (
     loadTags: () -> Unit, refreshTags: () -> Unit, openCategory: (Category) -> Unit, openTag: (DirectoryTag) -> Unit,
     inHome: Boolean = false, parentActive: Boolean = true) {
     val tabs = listOf("categories", "tags")
-    val pager = key(state.accountId) { rememberPagerState(pageCount = { tabs.size }) }
+    val store = LocalTabNavigationStore.current
+    val scopeKey = if (inHome) "directory-home" else "directory-tab"
+    val savedPagerPage = store?.page("$scopeKey:pager") ?: 0
+    val pager = key(state.accountId) { rememberPagerState(initialPage = savedPagerPage.coerceAtMost(tabs.lastIndex), pageCount = { tabs.size }) }
     val scope = rememberCoroutineScope()
     val tab = tabs[pager.currentPage]
     var allCategories by rememberSaveable(state.accountId) { mutableStateOf(false) }
     var allTags by rememberSaveable(state.accountId) { mutableStateOf(false) }
     var tagQuery by rememberSaveable(state.accountId) { mutableStateOf("") }
-    val sidebarCategoriesScroll = key(state.accountId) { rememberLazyListState() }
-    val allCategoriesScroll = key(state.accountId) { rememberLazyListState() }
-    val sidebarTagsScroll = key(state.accountId) { rememberLazyGridState() }
-    val allTagsScroll = key(state.accountId) { rememberLazyGridState() }
+    val sidebarCategoriesScroll = key(state.accountId) { rememberLazyListState(store?.position("$scopeKey:categories:sidebar")?.first ?: 0, store?.position("$scopeKey:categories:sidebar")?.second ?: 0) }
+    val allCategoriesScroll = key(state.accountId) { rememberLazyListState(store?.position("$scopeKey:categories:all")?.first ?: 0, store?.position("$scopeKey:categories:all")?.second ?: 0) }
+    val sidebarTagsScroll = key(state.accountId) { rememberLazyGridState(store?.position("$scopeKey:tags:sidebar")?.first ?: 0, store?.position("$scopeKey:tags:sidebar")?.second ?: 0) }
+    val allTagsScroll = key(state.accountId) { rememberLazyGridState(store?.position("$scopeKey:tags:all")?.first ?: 0, store?.position("$scopeKey:tags:all")?.second ?: 0) }
+    DisposableEffect(store, scopeKey, state.accountId) {
+        onDispose {
+            if (store != null) {
+                store.savePage("$scopeKey:pager", pager.settledPage)
+                store.savePosition("$scopeKey:categories:sidebar", sidebarCategoriesScroll.firstVisibleItemIndex, sidebarCategoriesScroll.firstVisibleItemScrollOffset)
+                store.savePosition("$scopeKey:categories:all", allCategoriesScroll.firstVisibleItemIndex, allCategoriesScroll.firstVisibleItemScrollOffset)
+                store.savePosition("$scopeKey:tags:sidebar", sidebarTagsScroll.firstVisibleItemIndex, sidebarTagsScroll.firstVisibleItemScrollOffset)
+                store.savePosition("$scopeKey:tags:all", allTagsScroll.firstVisibleItemIndex, allTagsScroll.firstVisibleItemScrollOffset)
+            }
+        }
+    }
+    val mountedRevision = remember(store) { store?.revision(1) ?: 0L }
+    LaunchedEffect(store?.revision(1) ?: 0L) {
+        if (!inHome && (store?.revision(1) ?: 0L) > mountedRevision) {
+            sidebarCategoriesScroll.scrollToItem(0)
+            allCategoriesScroll.scrollToItem(0)
+            sidebarTagsScroll.scrollToItem(0)
+            allTagsScroll.scrollToItem(0)
+            refresh()
+        }
+    }
     val directory = state.directory
     val expanded = if (tab == "categories") allCategories else allTags
     fun collapse() {

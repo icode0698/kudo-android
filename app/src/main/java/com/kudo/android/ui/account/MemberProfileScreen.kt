@@ -41,6 +41,7 @@ import com.kudo.android.ui.components.AppSquareIcon
 import com.kudo.android.ui.components.Avatar
 import com.kudo.android.ui.components.AvatarPresentation
 import com.kudo.android.ui.components.quickScrollTarget
+import com.kudo.android.ui.components.LocalTabNavigationStore
 import com.kudo.android.ui.theme.Ink
 import com.kudo.android.ui.theme.LocalDisplaySettings
 import com.kudo.android.ui.theme.LogoYellow
@@ -60,12 +61,14 @@ import kotlinx.coroutines.withContext
 internal fun MemberProfileScreen(user: Member, repository: CommunityRepository?, settings: () -> Unit,
     about: () -> Unit, profile: () -> Unit, destination: (AccountDestination) -> Unit, downloads: () -> Unit = {},
     statusBarStyle: (Boolean?) -> Unit, imageLibrary: () -> Unit = {}, apps: () -> Unit = {}) {
+    val store = LocalTabNavigationStore.current
     var member by remember(user.id, user.username) { mutableStateOf(user) }
     var summary by remember(user.id, user.username) { mutableStateOf<UserSummary?>(null) }
     var summaryError by remember(user.id, user.username) { mutableStateOf(false) }
     var refresh by remember(user.id) { mutableIntStateOf(0) }
     var loading by remember(user.id) { mutableStateOf(repository != null) }
-    val scroll = rememberLazyListState()
+    val savedProfile = store?.position("profile:${user.id}")
+    val scroll = rememberLazyListState(savedProfile?.first ?: 0, savedProfile?.second ?: 0)
     val backdrop = rememberLayerBackdrop()
     val glass = LocalDisplaySettings.current.glass
     val canBlur = glass != GlassMode.TRANSLUCENT && Build.VERSION.SDK_INT >= 31
@@ -103,8 +106,24 @@ internal fun MemberProfileScreen(user: Member, repository: CommunityRepository?,
             (if (measuredHeight > 0) measuredHeight.toDp() else layoutRoom).coerceIn(minimumHeight, heightLimit).toPx()
         }
         val maximum = (height - minimum).coerceAtLeast(0f)
-        var collapse by remember(user.id) { mutableFloatStateOf(0f) }
+        var collapse by remember(user.id) { mutableFloatStateOf(store?.position("profile-collapse:${user.id}")?.first?.toFloat() ?: 0f) }
         val latestMaximum by rememberUpdatedState(maximum)
+        val mountedRevision = remember(store) { store?.revision(4) ?: 0L }
+        LaunchedEffect(store?.revision(4) ?: 0L) {
+            if ((store?.revision(4) ?: 0L) > mountedRevision) {
+                scroll.scrollToItem(0)
+                collapse = 0f
+                refresh++
+            }
+        }
+        DisposableEffect(store, user.id) {
+            onDispose {
+                if (store != null) {
+                    store.savePosition("profile:${user.id}", scroll.firstVisibleItemIndex, scroll.firstVisibleItemScrollOffset)
+                    store.savePosition("profile-collapse:${user.id}", collapse.toInt(), 0)
+                }
+            }
+        }
         val visibleCollapse = collapse.coerceIn(0f, maximum)
         val fraction = if (maximum > 0f) visibleCollapse / maximum else 1f
         val compactIdentityAlpha = profileToolbarIdentityAlpha(fraction)
