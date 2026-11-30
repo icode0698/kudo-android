@@ -79,6 +79,21 @@ DSN 只接收错误，不能代替上传 Token。缺少以上配置会停止 Tag
 
 可运行 `:app:verifySentryBuild` 检查当前构建模式及实际上传任务，不执行上传。正常本地输出应为 `local mode, no plugin or upload tasks`。同版本本地包与 CI 包不共用 mapping UUID，应保留各自产物对应的 mapping；本地包不会自动关联 CI 的映射。
 
+## 手动打包 APK
+
+[build-apk.yml](../.github/workflows/build-apk.yml) 提供不依赖本地 JDK / Android SDK 的云打包入口，只在 GitHub 仓库的 **Actions → Android Manual APK → Run workflow** 中手动触发，不会因普通提交或 Tag 自动运行。
+
+| 参数 | 说明 |
+| --- | --- |
+| `version_tag` | 必填，格式 `vX.Y.Z`（每段 0–9），默认 `v0.4.1`；脚本按 `major×1000000 + minor×1000 + patch + 1` 生成 versionCode，不覆盖源码默认值。版本号必须不低于手机上已安装版本。 |
+| `run_checks` | 默认关闭；勾选后按 Tag 发布的范围运行脚本测试、笔记校验、Rust 测试、JVM 测试与 Lint，耗时明显增加。 |
+
+工作流使用 Ubuntu 24.04、JDK 21、Android SDK 36 / Build Tools 35.0.0 / NDK 27.0.12077973 / CMake 3.22.1 和 Rust 1.96.1，复用 Tag 发布的原生工具链与依赖缓存；在 `main` 上手动触发且缓存未命中时会补齐缓存。签名前先检查配置完整性，密钥只写到 `$RUNNER_TEMP`，构建验签后无论成功失败都会删除。
+
+仓库 **Settings → Secrets and variables → Actions** 需配置与 Tag 发布相同的四个 Repository secrets：`RELEASE_KEYSTORE_BASE64`、`RELEASE_STORE_PASSWORD`、`RELEASE_KEY_ALIAS`、`RELEASE_KEY_PASSWORD`；Fork 仓库需要单独配置。缺少任一值会在安装工具链前失败，日志只显示变量名。手动包**不启用 Sentry mapping 上传**，不需要 `SENTRY_AUTH_TOKEN` / `SENTRY_ORG` / `SENTRY_PROJECT`，也不会写入 Sentry mapping UUID。
+
+产物在本次运行的 Artifacts 中下载，名称为 `manual-release-<版本Tag>-<运行序号>`，包含 `kodo_<版本>_release_arm64-v8a.apk` 和同名 `.sha256`，保留 14 天。构建后用 `prepare_release.py package` 校验正式证书、包名、版本、单 arm64-v8a 与非 debuggable 标记，不通过则不上传。该包**不创建 GitHub Release、不更新 App 的公开版本检查基线**，只用于当前提交的验证；覆盖安装仍使用 `adb install -r`，不要卸载应用或清除数据。
+
 ## Tag 自动发布
 
 [release.yml](../.github/workflows/release.yml) 在推送 `vX.Y.Z` 时运行：脚本测试、笔记检查、Rust 测试、JVM 测试和 Lint 通过后恢复正式签名，构建 Release，核对证书、包名、版本及不可调试标记，生成 SHA256 文件，再发布 GitHub Release。构建作业只有仓库读取权限；独立发布作业使用 `GITHUB_TOKEN` 写入 Release，无需额外的长期发布令牌。

@@ -1,0 +1,214 @@
+name: Android Manual APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_tag:
+        description: '版本 Tag（vX.Y.Z，例如 v0.4.1）'
+        required: true
+        type: string
+        default: 'v0.4.1'
+      run_checks:
+        description: '构建前运行脚本测试、笔记校验、Rust/JVM 测试与 Lint'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: manual-apk-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    outputs:
+      apk_name: ${{ steps.version.outputs.apk_name }}
+      version_name: ${{ steps.version.outputs.version_name }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Validate version tag
+        id: version
+        env:
+          VERSION_TAG: ${{ inputs.version_tag }}
+        run: python3 scripts/release_version.py "$VERSION_TAG" --github-output "$GITHUB_OUTPUT"
+
+      - name: Check release signing secrets
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          for name in RELEASE_KEYSTORE_BASE64 RELEASE_STORE_PASSWORD RELEASE_KEY_ALIAS RELEASE_KEY_PASSWORD; do
+            value="${!name:-}"
+            if [[ -z "${value//[[:space:]]/}" ]]; then
+              echo "::error::$name is required for a signed manual release."
+              exit 1
+            fi
+          done
+
+      - name: Set up JDK
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-disabled: true
+
+      - name: Locate native toolchain cache
+        id: cache-paths
+        run: |
+          test -n "$ANDROID_HOME"
+          printf 'sdk=%s\n' "$ANDROID_HOME" >> "$GITHUB_OUTPUT"
+
+      - name: Restore native toolchain cache
+        id: native-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ steps.cache-paths.outputs.sdk }}/ndk/27.0.12077973
+            ${{ steps.cache-paths.outputs.sdk }}/cmake/3.22.1
+            ~/.rustup/toolchains/1.96.1-x86_64-unknown-linux-gnu
+          key: ${{ runner.os }}-${{ runner.arch }}-native-v1-rust-1.96.1-arm64-ndk-27.0.12077973-cmake-3.22.1
+
+      - name: Restore dependency cache
+        id: dependency-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper/dists
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.npm/_cacache
+          key: ${{ runner.os }}-${{ runner.arch }}-release-deps-v2-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties', '**/*.gradle.kts', 'native/doh/Cargo.lock', 'package.json') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-release-deps-v2-
+            ${{ runner.os }}-${{ runner.arch }}-release-deps-v1-
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;35.0.0 ndk;27.0.12077973 cmake;3.22.1'
+          log-accepted-android-sdk-licenses: false
+
+      - name: Set up Rust
+        env:
+          RUST_VERSION: '1.96.1'
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal --target aarch64-linux-android
+          rustup default "$RUST_VERSION"
+          rustc --version
+          cargo --version
+
+      - name: Save native toolchain cache
+        if: steps.native-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ steps.cache-paths.outputs.sdk }}/ndk/27.0.12077973
+            ${{ steps.cache-paths.outputs.sdk }}/cmake/3.22.1
+            ~/.rustup/toolchains/1.96.1-x86_64-unknown-linux-gnu
+          key: ${{ steps.native-cache.outputs.cache-primary-key }}
+
+      - name: Run optional checks
+        if: ${{ inputs.run_checks }}
+        run: |
+          python3 -m unittest discover -s scripts/tests -v
+          npm run verify-notes
+          cargo test --locked --manifest-path native/doh/Cargo.toml --lib
+          bash ./gradlew :app:testDebugUnitTest :app:lintDebug --no-daemon --no-configuration-cache --console=plain
+
+      - name: Restore release keystore
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        run: python3 scripts/prepare_release.py restore --output "$RUNNER_TEMP/kudo-signing/release.p12"
+
+      - name: Build signed release
+        env:
+          RELEASE_KEYSTORE_PATH: ${{ runner.temp }}/kudo-signing/release.p12
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
+        run: |
+          bash ./gradlew :app:assembleRelease \
+            "-PversionName=$VERSION_NAME" "-PversionCode=$VERSION_CODE" \
+            --no-daemon --no-configuration-cache --no-build-cache --console=plain
+
+      - name: Verify signature and package APK
+        env:
+          RELEASE_TAG: ${{ inputs.version_tag }}
+          RELEASE_KEYSTORE_PATH: ${{ runner.temp }}/kudo-signing/release.p12
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+        run: >-
+          python3 scripts/prepare_release.py package
+          --apk app/build/outputs/apk/release/app-release.apk
+          --tag "$RELEASE_TAG"
+          --build-tools "$ANDROID_HOME/build-tools/35.0.0"
+          --output-dir "$RUNNER_TEMP/kudo-manual-dist"
+
+      - name: Remove temporary signing key
+        if: always()
+        run: rm -f -- "$RUNNER_TEMP/kudo-signing/release.p12"
+
+      - name: Upload manual release APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: manual-release-${{ inputs.version_tag }}-${{ github.run_number }}
+          path: |
+            ${{ runner.temp }}/kudo-manual-dist/*.apk
+            ${{ runner.temp }}/kudo-manual-dist/*.sha256
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+          archive: true
+
+      - name: Save dependency cache
+        if: success() && github.ref == 'refs/heads/main' && steps.dependency-cache.outcome == 'success' && steps.dependency-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper/dists
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.npm/_cacache
+          key: ${{ steps.dependency-cache.outputs.cache-primary-key }}
+
+      - name: Write build summary
+        env:
+          APK_NAME: ${{ steps.version.outputs.apk_name }}
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+        run: |
+          checksum="$(awk '{print $1}' "$RUNNER_TEMP/kudo-manual-dist/$APK_NAME.sha256")"
+          {
+            echo '## Manual release APK'
+            echo "- Version: $VERSION_NAME"
+            echo "- APK: $APK_NAME"
+            echo "- SHA256: $checksum"
+            echo '- This artifact is not published as a GitHub Release.'
+          } >> "$GITHUB_STEP_SUMMARY"
