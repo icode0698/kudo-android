@@ -10,7 +10,7 @@ Status: implemented
 
 新增 `.github/workflows/build-apk.yml`，触发方式只有 `workflow_dispatch`，参数 `version_tag`（`vX.Y.Z`）与可选的 `run_checks`，没有 `push` / `pull_request` / `schedule` 触发，也没有 publish 作业。版本由 `release_version.py` 校验并映射为 versionName / versionCode，沿用与 Tag 发布相同的映射规则。
 
-手动包使用与正式发布相同的四个签名 Secrets，先在工具链安装前检查四项是否齐全，日志只打印缺失的变量名；密钥通过 `prepare_release.py restore` 写入 `$RUNNER_TEMP`，构建与验签后由 `always()` 步骤删除。Gradle 只执行 `:app:assembleRelease`，不传 `sentryCiUpload`，因此不应用 Sentry 插件、不上传 mapping，也不需要 Sentry 凭据。APK 必须通过 `prepare_release.py package` 的证书、包名、版本、单 arm64-v8a 和非 debuggable 校验，才复制成 `kodo_<版本>_release_arm64-v8a.apk` 并生成 SHA256；产物作为 14 天有效期的 Actions artifact 上传，并写入 run summary。
+手动包使用与正式发布相同的四个签名 Secrets，先在工具链安装前检查四项是否齐全，日志只打印缺失的变量名；密钥通过 `prepare_release.py restore` 写入 `$RUNNER_TEMP`，构建与验签后由 `always()` 步骤删除。`icode0698` 仓库拿不到原正式密钥，因此用 `generate_signing.py` 生成了一套独立签名并写入该仓库的四个 Secrets，Release 证书 SHA256 为 `da12147af3681a82896f8451740945b94883fa15f5669d5eab1e2277ab1d64a0`；这套新身份与既有公开正式版不同，不能覆盖安装。Gradle 只执行 `:app:assembleRelease`，不传 `sentryCiUpload`，因此不应用 Sentry 插件、不上传 mapping，也不需要 Sentry 凭据。APK 必须通过 `prepare_release.py package` 的证书、包名、版本、单 arm64-v8a 和非 debuggable 校验，才复制成 `kodo_<版本>_release_arm64-v8a.apk` 并生成 SHA256；产物作为 14 天有效期的 Actions artifact 上传，并写入 run summary。
 
 工具链版本、缓存键与固定 SHA 的 Action 均与 [Tag 发布](2026-10-08-signing-and-tag-releases.md)一致，复用同一批原生工具链和依赖缓存。依赖缓存只在 `main` 上的手动触发且未命中时保存，其他分支不写入分支级缓存，避免污染默认分支缓存的可见性。可选的 `run_checks` 默认关闭：打包入口不因为 JVM 时序夹具偶发失败而拿不到包；需要完整门禁时再显式勾选，完整门禁仍由 Tag 发布执行。
 
