@@ -30,6 +30,19 @@ def parse_tag(tag: str) -> ReleaseVersion:
     return ReleaseVersion(tag[1:], code)
 
 
+def parse_version(name: str, code_text: str) -> ReleaseVersion:
+    """Build a release version from a short version name and an explicit code."""
+    if not re.fullmatch(r"[0-9]+(?:\.[0-9]+){0,2}", name):
+        raise ValueError("Use 1 to 3 numeric components, e.g. 1.0")
+    try:
+        code = int(code_text)
+    except ValueError:
+        raise ValueError("versionCode must be an integer.") from None
+    if not 1 <= code <= 2_100_000_000:
+        raise ValueError("versionCode must be an integer between 1 and 2100000000.")
+    return ReleaseVersion(name, code)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("tag")

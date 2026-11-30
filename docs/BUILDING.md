@@ -93,6 +93,28 @@ DSN 只接收错误，不能代替上传 Token。缺少以上配置会停止 Tag
 
 注意：CI 调试包使用 Android 默认调试证书。如果本机曾通过 `signing.properties` 配置自定义 Debug 签名并已安装到手机，两者签名不同、不能互相覆盖；这时应先把本机私有签名配置移走，让本地与 CI 使用同一默认证书。该包不是正式发布包，App 的公开更新检查看不到它。
 
+## 云端打包签名正式 APK
+
+[build-release.yml](../.github/workflows/build-release.yml) 提供一个**带正式签名**的手动打包入口：**Actions → Android Signed Release APK → Run workflow**。它与上面的无密钥调试包并存、互不触发；不创建 GitHub Release、不上传 Sentry mapping。
+
+一次性准备签名密钥（会覆盖仓库现有四个签名 Secrets，请确认不再需要旧身份）：
+
+```bash
+python scripts/setup_release_signing.py              # 生成新签名并写入 origin 仓库
+python scripts/setup_release_signing.py --dry-run    # 只生成本地签名，不写 Secrets
+python scripts/setup_release_signing.py --repo owner/name
+```
+
+脚本生成本地 `signing/` 与 `signing.properties`（均被 `.gitignore` 忽略），用仓库公钥加密后写入 `RELEASE_KEYSTORE_BASE64`、`RELEASE_STORE_PASSWORD`、`RELEASE_KEY_ALIAS`、`RELEASE_KEY_PASSWORD`。私钥与密码不会打印到日志；日志只显示证书 SHA256。**请离线备份这两个本地文件**——它们是签名身份的唯一副本，丢失后无法为同一身份再签包。需要 PyNaCl（`python -m pip install pynacl`）与已登录 github.com 的 git 凭据。
+
+| 参数 | 说明 |
+| --- | --- |
+| `version` | 默认 **`1.0`**；1–3 段数字，versionCode 按 `major×1000000 + minor×1000 + patch + 1` 计算。 |
+
+工作流先检查四个 Secret 是否齐全（日志只显示变量名），再恢复密钥到 `$RUNNER_TEMP`，构建 `assembleRelease`，用 `prepare_release.py` 核对签名证书、包名 `com.kudo.android`、版本、非 debuggable 与单 `arm64-v8a`，生成 SHA256 后删除临时密钥。产物为 `kodo_<版本>_release_arm64-v8a.apk`（含 `.sha256`），在 `kudo-release-apk-<运行序号>` 中下载，保留 14 天。
+
+该包与 Tag 正式版同签名、同包名，可覆盖安装；但它不进入公开更新检查基线，只用于当前提交的验证。覆盖安装仍用 `adb install -r`，不要卸载应用或清除数据。
+
 ## Tag 自动发布
 
 [release.yml](../.github/workflows/release.yml) 在推送 `vX.Y.Z` 时运行：脚本测试、笔记检查、Rust 测试、JVM 测试和 Lint 通过后恢复正式签名，构建 Release，核对证书、包名、版本及不可调试标记，生成 SHA256 文件，再发布 GitHub Release。构建作业只有仓库读取权限；独立发布作业使用 `GITHUB_TOKEN` 写入 Release，无需额外的长期发布令牌。

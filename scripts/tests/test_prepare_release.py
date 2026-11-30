@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from prepare_release import expected_certificate, package_release, restore_keystore, validate_manifest, validate_signer
-from release_version import parse_tag
+from release_version import parse_tag, parse_version
 
 
 class ReleasePackageTest(unittest.TestCase):
@@ -71,6 +71,36 @@ class ReleasePackageTest(unittest.TestCase):
             arguments = run.call_args.args[0]
             self.assertNotIn(values["RELEASE_STORE_PASSWORD"], arguments)
             self.assertEqual(["-storepass:env", "RELEASE_STORE_PASSWORD"], arguments[-2:])
+
+    def test_short_version_name_and_code_are_accepted(self):
+        for name, code, expected_code, expected_apk in (
+            ("1.0", "1000001", 1000001, "kodo_1.0_release_arm64-v8a.apk"),
+            ("0.4.1", "4002", 4002, "kodo_0.4.1_release_arm64-v8a.apk"),
+            ("2.3.4", "2003005", 2003005, "kodo_2.3.4_release_arm64-v8a.apk"),
+        ):
+            with self.subTest(name=name):
+                version = parse_version(name, code)
+                self.assertEqual(name, version.name)
+                self.assertEqual(expected_code, version.code)
+                self.assertEqual(expected_apk, version.apk_name)
+
+    def test_invalid_short_version_inputs_are_rejected(self):
+        for name, code in (
+            ("v1.0", "1000001"), ("1.0.0.1", "1000001"), ("abc", "1000001"),
+            ("1.0", "not-a-number"), ("1.0", "0"), ("1.0", "2100000001"),
+        ):
+            with self.subTest(name=name, code=code), self.assertRaises(ValueError):
+                parse_version(name, code)
+
+    def test_short_version_manifest_validation_uses_the_explicit_code(self):
+        report = "package: name='com.kudo.android' versionCode='1000001' versionName='1.0'\nnative-code: 'arm64-v8a'\n"
+        validate_manifest(report, parse_version("1.0", "1000001"))
+        for broken in (
+            report.replace("1000001", "4002"),
+            report.replace("versionName='1.0'", "versionName='1.0.1'"),
+        ):
+            with self.subTest(broken=broken), self.assertRaises(ValueError):
+                validate_manifest(broken, parse_version("1.0", "1000001"))
 
     def test_only_verified_bytes_and_matching_checksum_are_packaged(self):
         with tempfile.TemporaryDirectory() as directory:

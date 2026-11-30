@@ -10,7 +10,7 @@ import re
 import subprocess
 
 from generate_signing import keytool_path, write_new
-from release_version import RELEASE_ABI, ReleaseVersion, parse_tag
+from release_version import RELEASE_ABI, ReleaseVersion, parse_tag, parse_version
 
 
 def required_environment(name: str) -> str:
@@ -106,16 +106,24 @@ def main() -> None:
     restore.add_argument("--output", type=Path, required=True)
     package = commands.add_parser("package", help="Verify and copy the APK and SHA256 into a publication directory")
     package.add_argument("--apk", type=Path, required=True)
-    package.add_argument("--tag", required=True)
     package.add_argument("--output-dir", type=Path, required=True)
     package.add_argument("--build-tools", type=Path, required=True)
+    identity = package.add_mutually_exclusive_group(required=True)
+    identity.add_argument("--tag", help="Release tag in vX.Y.Z form")
+    identity.add_argument("--version-name", help="Short version name such as 1.0")
+    package.add_argument("--version-code", help="Required together with --version-name")
     arguments = parser.parse_args()
     try:
         if arguments.command == "restore":
             restore_keystore(required_environment("RELEASE_KEYSTORE_BASE64"), arguments.output)
             print("Release keystore restored to the private temporary file.")
         else:
-            version = parse_tag(arguments.tag)
+            if arguments.tag:
+                version = parse_tag(arguments.tag)
+            else:
+                if not arguments.version_code:
+                    raise ValueError("--version-code is required with --version-name.")
+                version = parse_version(arguments.version_name, arguments.version_code)
             apk, checksum = package_release(arguments.apk, version, arguments.output_dir, arguments.build_tools)
             print(f"Prepared {apk.name} and {checksum.name}")
     except (ValueError, OSError) as error:

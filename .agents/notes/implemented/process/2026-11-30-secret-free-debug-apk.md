@@ -34,3 +34,5 @@ Status: implemented
 新增 `scripts/tests/test_manual_apk_workflow.py`，7 项测试覆盖：`main` 推送 + 手动触发且无 Tag/PR/定时触发、工作流完全不出现 `secrets.` / Sentry / 正式签名脚本 / 发布作业、版本校验与 Gradle 参数、NDK/CMake/Rust 早于编译、构建 shell 只调用 `assembleDebug` 且参数固定、产物路径与 SHA256 summary、所有外部 Action 固定为完整提交 SHA。本轮 7 项全部通过，两个工作流 YAML 解析通过。云端真实构建与手机安装尚未执行，需在目标仓库推送后验收。
 
 [历史快照：手动云端打包正式 APK](../../archived/process/2026-11-30-manual-release-apk.md)
+
+[签名正式 APK 工作流与一键密钥配置](2026-11-30-signed-apk-workflow-and-setup.md)新增独立的签名 Release 入口，本笔记的无密钥 Debug 入口保持不变、两者并存。
