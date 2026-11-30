@@ -79,20 +79,19 @@ DSN 只接收错误，不能代替上传 Token。缺少以上配置会停止 Tag
 
 可运行 `:app:verifySentryBuild` 检查当前构建模式及实际上传任务，不执行上传。正常本地输出应为 `local mode, no plugin or upload tasks`。同版本本地包与 CI 包不共用 mapping UUID，应保留各自产物对应的 mapping；本地包不会自动关联 CI 的映射。
 
-## 手动打包 APK
+## 云端打包调试 APK
 
-[build-apk.yml](../.github/workflows/build-apk.yml) 提供不依赖本地 JDK / Android SDK 的云打包入口，只在 GitHub 仓库的 **Actions → Android Manual APK → Run workflow** 中手动触发，不会因普通提交或 Tag 自动运行。
+[build-apk.yml](../.github/workflows/build-apk.yml) 提供一个**不需要任何 Repository Secrets** 的 APK 产物入口：推送 `main` 自动运行，也可在 **Actions → Android Debug APK → Run workflow** 手动触发。它只执行 `assembleDebug`，使用 GitHub runner 自带的 Android 默认调试证书，不读取仓库密钥、不启用 Sentry、也不创建 GitHub Release。
 
 | 参数 | 说明 |
 | --- | --- |
-| `version_tag` | 必填，格式 `vX.Y.Z`（每段 0–9），默认 `v0.4.1`；脚本按 `major×1000000 + minor×1000 + patch + 1` 生成 versionCode，不覆盖源码默认值。版本号必须不低于手机上已安装版本。 |
-| `run_checks` | 默认关闭；勾选后按 Tag 发布的范围运行脚本测试、笔记校验、Rust 测试、JVM 测试与 Lint，耗时明显增加。 |
+| `version` | 仅手动触发时可填，默认 **`1.0`**；支持 1–3 段数字（如 `1.0`、`0.4.1`），versionCode 按 `major×1000000 + minor×1000 + patch + 1` 同步计算。推送 `main` 时固定使用默认值 `1.0`。 |
 
-工作流使用 Ubuntu 24.04、JDK 21、Android SDK 36 / Build Tools 35.0.0 / NDK 27.0.12077973 / CMake 3.22.1 和 Rust 1.96.1，复用 Tag 发布的原生工具链与依赖缓存；在 `main` 上手动触发且缓存未命中时会补齐缓存。签名前先检查配置完整性，密钥只写到 `$RUNNER_TEMP`，构建验签后无论成功失败都会删除。
+工作流使用 Ubuntu 24.04、JDK 21、Android SDK 36 / Build Tools 35.0.0 / NDK 27.0.12077973 / CMake 3.22.1 与 Rust 1.96.1。Kudo 的原生 DoH 库必须在编译前生成，因此比普通 Android 项目多了 NDK、CMake 和 Rust 目标准备步骤，首次运行耗时较长。
 
-仓库 **Settings → Secrets and variables → Actions** 需配置与 Tag 发布相同的四个 Repository secrets：`RELEASE_KEYSTORE_BASE64`、`RELEASE_STORE_PASSWORD`、`RELEASE_KEY_ALIAS`、`RELEASE_KEY_PASSWORD`；Fork 仓库需要单独配置。缺少任一值会在安装工具链前失败，日志只显示变量名。手动包**不启用 Sentry mapping 上传**，不需要 `SENTRY_AUTH_TOKEN` / `SENTRY_ORG` / `SENTRY_PROJECT`，也不会写入 Sentry mapping UUID。
+产物为 `app-debug.apk`，包名 `com.kudo.android.debug`，可与正式版并存且数据独立。在本次运行的 Artifacts 中下载 `kudo-debug-apk-<运行序号>`，保留 14 天；run summary 给出 SHA256。覆盖安装已有开发版仍使用 `adb install -r`，不要卸载应用或清除数据。
 
-产物在本次运行的 Artifacts 中下载，名称为 `manual-release-<版本Tag>-<运行序号>`，包含 `kodo_<版本>_release_arm64-v8a.apk` 和同名 `.sha256`，保留 14 天。构建后用 `prepare_release.py package` 校验正式证书、包名、版本、单 arm64-v8a 与非 debuggable 标记，不通过则不上传。该包**不创建 GitHub Release、不更新 App 的公开版本检查基线**，只用于当前提交的验证；覆盖安装仍使用 `adb install -r`，不要卸载应用或清除数据。
+注意：CI 调试包使用 Android 默认调试证书。如果本机曾通过 `signing.properties` 配置自定义 Debug 签名并已安装到手机，两者签名不同、不能互相覆盖；这时应先把本机私有签名配置移走，让本地与 CI 使用同一默认证书。该包不是正式发布包，App 的公开更新检查看不到它。
 
 ## Tag 自动发布
 

@@ -1,6 +1,7 @@
 # Agent Note: 手动云端打包正式 APK
 
 Status: implemented
+Archived: 2026-11-30
 
 ## Problem
 

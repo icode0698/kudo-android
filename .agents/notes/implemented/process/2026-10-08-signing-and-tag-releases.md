@@ -96,7 +96,7 @@ main 路径过滤回归先复现无条件分支触发（`cloud-repair/main-paths
 
 ## Related decisions
 
-2026-11-30 新增[手动云端打包正式 APK](2026-11-30-manual-release-apk.md)，只复用本笔记的签名、版本映射与缓存边界，不创建 Release、不上传 Sentry mapping；Tag 发布仍是唯一公开入口。
+2026-11-30 新增[无密钥调试 APK 打包](2026-11-30-secret-free-debug-apk.md)，只借用本笔记的版本映射规则，不读取签名 Secrets、不创建 Release、不上传 Sentry mapping；Tag 发布仍是唯一公开入口。
 
 检索现有笔记：[构建入口](2026-10-07-android-build.md)部分重叠，保留 Wrapper、AGP、JDK 与签名不入库的决定并互链；[客户端验证](../testing/2026-10-07-client-verification.md)部分重叠，保留真机与测试夹具边界。其他 UI、账号与头像笔记不承载发布流程，不归档或覆盖旧决策。
 
