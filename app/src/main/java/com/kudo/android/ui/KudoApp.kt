@@ -208,10 +208,10 @@ fun KudoApp(app: AppContainer, incomingUrl: String? = null, linkSequence: Long =
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.TopCenter) {
                 TopicTransitionHost(topicTransitions, avatarTransitions) {
                 NavHost(nav, "root", Modifier.widthIn(max = 840.dp).fillMaxSize(),
-                    enterTransition = { slideInHorizontally(tween(300, easing = LinearEasing)) { it } },
-                    exitTransition = { slideOutHorizontally(tween(300, easing = LinearEasing)) { -it / 4 } + fadeOut(tween(300, easing = LinearEasing)) },
-                    popEnterTransition = { slideInHorizontally(tween(300, easing = LinearEasing)) { -it / 4 } + fadeIn(tween(300, easing = LinearEasing)) },
-                    popExitTransition = { slideOutHorizontally(tween(300, easing = LinearEasing)) { it } }) {
+                    enterTransition = { slideInHorizontally(tween(200, easing = LinearEasing)) { it } },
+                    exitTransition = { slideOutHorizontally(tween(200, easing = LinearEasing)) { -it / 4 } + fadeOut(tween(200, easing = LinearEasing)) },
+                    popEnterTransition = { slideInHorizontally(tween(200, easing = LinearEasing)) { -it / 4 } + fadeIn(tween(200, easing = LinearEasing)) },
+                    popExitTransition = { slideOutHorizontally(tween(200, easing = LinearEasing)) { it } }) {
                     topicListComposable("root") {
                         val directory = model("community-directory") { CommunityDirectoryViewModel(app.repository) }
                         val feed = model("feed") { FeedViewModel(app.repository, initialUser = account.user, updates = DiscourseMessageBus(app.client, userAgent = app.userAgent, route = app.network::client), initialHomeTabs = configuredHomeTabs, autoLoad = sessionStable) }

@@ -194,14 +194,14 @@ internal fun NavGraphBuilder.topicDetailComposable(
     composable(route, arguments,
         enterTransition = {
             if (targetState.hasTopicTransition()) EnterTransition.None
-            else slideInHorizontally(tween(300, easing = LinearEasing)) { it }
+            else slideInHorizontally(tween(200, easing = LinearEasing)) { it }
         },
         popEnterTransition = {
-            slideInHorizontally(tween(300, easing = LinearEasing)) { -it / 4 } + fadeIn(tween(300, easing = LinearEasing))
+            slideInHorizontally(tween(200, easing = LinearEasing)) { -it / 4 } + fadeIn(tween(200, easing = LinearEasing))
         },
         popExitTransition = {
             if (initialState.hasTopicTransition()) ExitTransition.None
-            else slideOutHorizontally(tween(300, easing = LinearEasing)) { it }
+            else slideOutHorizontally(tween(200, easing = LinearEasing)) { it }
         }) { entry ->
         AvatarTransitionScene(entry, this) { TopicTransitionDetail(entry, this) { content(entry) } }
     }
