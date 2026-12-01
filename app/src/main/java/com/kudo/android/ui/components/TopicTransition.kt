@@ -6,6 +6,7 @@ import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDp
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
@@ -195,14 +196,14 @@ internal fun NavGraphBuilder.topicDetailComposable(
     composable(route, arguments,
         enterTransition = {
             if (targetState.hasTopicTransition()) EnterTransition.None
-            else slideInHorizontally(tween(300)) { it }
+            else slideInHorizontally(tween(300, easing = LinearEasing)) { it }
         },
         popEnterTransition = {
-            slideInHorizontally(tween(300)) { -it / 4 } + fadeIn(tween(260, easing = FastOutSlowInEasing))
+            slideInHorizontally(tween(300, easing = LinearEasing)) { -it / 4 } + fadeIn(tween(300, easing = LinearEasing))
         },
         popExitTransition = {
             if (initialState.hasTopicTransition()) ExitTransition.None
-            else slideOutHorizontally(tween(300)) { it }
+            else slideOutHorizontally(tween(300, easing = LinearEasing)) { it }
         }) { entry ->
         AvatarTransitionScene(entry, this) { TopicTransitionDetail(entry, this) { content(entry) } }
     }
