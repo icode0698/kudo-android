@@ -57,7 +57,7 @@ import java.util.UUID
 private const val SourceKey = "topic-transition-key"
 private const val SourceEntry = "topic-transition-entry"
 private const val OpeningDuration = 300
-private const val ContainerDuration = 480
+private const val ContainerDuration = 380
 
 internal class TopicTransitions(private val nav: NavHostController) {
     private data class Source(val topicId: Int, val entryId: String, val snapshot: TopicCardSnapshot)
