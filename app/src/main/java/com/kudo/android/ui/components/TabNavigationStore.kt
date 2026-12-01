@@ -10,6 +10,7 @@ internal class TabNavigationStore {
     private val positions = mutableMapOf<String, Pair<Int, Int>>()
     private val pages = mutableMapOf<String, Int>()
     private val heights = mutableMapOf<String, Int>()
+    private val offsets = mutableMapOf<String, Float>()
     private var reselectTab by mutableIntStateOf(-1)
     private var reselectRevision by mutableLongStateOf(0L)
 
@@ -29,6 +30,12 @@ internal class TabNavigationStore {
 
     fun saveHeight(key: String, height: Int) {
         heights[key] = height.coerceAtLeast(0)
+    }
+
+    fun offset(key: String): Float = offsets[key] ?: 0f
+
+    fun saveOffset(key: String, value: Float) {
+        offsets[key] = value
     }
 
     fun reselect(tab: Int) {

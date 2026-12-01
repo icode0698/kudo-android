@@ -75,13 +75,19 @@ fun FeedScreen(state: FeedState, user: Member?, select: (String) -> Unit, refres
         CategoryFeedScreen(category, state, user, select, refresh, more, openTopic, openUser, search, login, back, modifier, listStyle, pages, createTopic, glass)
         return
     }
-    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
+    val store = LocalTabNavigationStore.current
+    val savedHeaderLimit = store?.offset("home:header:limit")?.takeIf { it < 0f } ?: -Float.MAX_VALUE
+    val topAppBarState = rememberTopAppBarState(
+        initialHeightOffsetLimit = savedHeaderLimit,
+        initialHeightOffset = store?.offset("home:header:heightOffset") ?: 0f,
+        initialContentOffset = store?.offset("home:header:contentOffset") ?: 0f
+    )
+    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(state = topAppBarState, reverseLayout = false)
     val resetHeader = { scrollBehavior.state.heightOffset = 0f; scrollBehavior.state.contentOffset = 0f }
     val backdrop = rememberLayerBackdrop()
     val surface = MaterialTheme.colorScheme.surface
     val canBlur = glass != GlassMode.TRANSLUCENT && Build.VERSION.SDK_INT >= 31
     val canRefract = glass == GlassMode.LIQUID && Build.VERSION.SDK_INT >= 33
-    val store = LocalTabNavigationStore.current
     var headerHeight by rememberSaveable { mutableIntStateOf(store?.height("home:header") ?: 0) }
     val contentTopPadding = with(LocalDensity.current) { headerHeight.toDp() }
     Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).nestedScroll(scrollBehavior.nestedScrollConnection)) {
@@ -98,7 +104,12 @@ fun FeedScreen(state: FeedState, user: Member?, select: (String) -> Unit, refres
             val currentCategories by rememberUpdatedState(categories)
             var directoryVisited by rememberSaveable { mutableStateOf(false) }
             DisposableEffect(store) {
-                onDispose { store?.savePage("home", pager.settledPage) }
+                onDispose {
+                    store?.savePage("home", pager.settledPage)
+                    store?.saveOffset("home:header:heightOffset", scrollBehavior.state.heightOffset)
+                    store?.saveOffset("home:header:contentOffset", scrollBehavior.state.contentOffset)
+                    store?.saveOffset("home:header:limit", scrollBehavior.state.heightOffsetLimit)
+                }
             }
             val mountedRevision = remember(store) { store?.revision(0) ?: 0L }
             LaunchedEffect(store?.revision(0) ?: 0L) {
@@ -164,7 +175,9 @@ fun FeedScreen(state: FeedState, user: Member?, select: (String) -> Unit, refres
                 }).testTag("home-header").statusBarsPadding()) {
                 Row(Modifier.fillMaxWidth().clipToBounds().layout { measurable, constraints ->
                     val placeable = measurable.measure(constraints)
-                    scrollBehavior.state.heightOffsetLimit = -placeable.height.toFloat()
+                    val limit = -placeable.height.toFloat()
+                    scrollBehavior.state.heightOffsetLimit = limit
+                    scrollBehavior.state.heightOffset = scrollBehavior.state.heightOffset.coerceIn(limit, 0f)
                     val offset = scrollBehavior.state.heightOffset.roundToInt()
                     layout(placeable.width, (placeable.height + offset).coerceAtLeast(0)) { placeable.placeRelative(0, offset) }
                 }.padding(horizontal = 12.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
