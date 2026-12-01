@@ -109,7 +109,7 @@ python scripts/setup_release_signing.py --repo owner/name
 
 | 参数 | 说明 |
 | --- | --- |
-| `version` | 默认 **`1.0`**；1–3 段数字，versionCode 按 `major×1000000 + minor×1000 + patch + 1` 计算。 |
+| `version` | 默认 **`0.4.1`**；1–3 段数字，versionCode 按 `major×1000000 + minor×1000 + patch + 1` 计算（默认 `0.4.1` → `4002`）。 |
 
 工作流先检查四个 Secret 是否齐全（日志只显示变量名），再恢复密钥到 `$RUNNER_TEMP`，构建 `assembleRelease`，用 `prepare_release.py` 核对签名证书、包名 `com.kudo.android`、版本、非 debuggable 与单 `arm64-v8a`，生成 SHA256 后删除临时密钥。产物为 `kodo_<版本>_release_arm64-v8a.apk`（含 `.sha256`），在 `kudo-release-apk-<运行序号>` 中下载，保留 14 天。
 

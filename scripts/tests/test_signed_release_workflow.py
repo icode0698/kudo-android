@@ -41,7 +41,7 @@ class SignedReleaseWorkflowTest(unittest.TestCase):
         self.assertNotIn("  pull_request:", header)
         self.assertNotIn("  schedule:", header)
         self.assertIn("  workflow_dispatch:", header)
-        self.assertIn("        default: '1.0'", header)
+        self.assertIn("        default: '0.4.1'", header)
         self.assertIn("permissions:\n  contents: read", self.workflow)
 
     def test_signing_secrets_are_checked_before_any_toolchain(self):
