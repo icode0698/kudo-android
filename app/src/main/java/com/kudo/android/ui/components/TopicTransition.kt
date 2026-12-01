@@ -57,7 +57,6 @@ import java.util.UUID
 private const val SourceKey = "topic-transition-key"
 private const val SourceEntry = "topic-transition-entry"
 private const val OpeningDuration = 300
-private const val ContainerDuration = 380
 
 internal class TopicTransitions(private val nav: NavHostController) {
     private data class Source(val topicId: Int, val entryId: String, val snapshot: TopicCardSnapshot)
@@ -176,8 +175,7 @@ internal fun NavGraphBuilder.topicListComposable(
         val blurEnabled = LocalTopicTransitions.current?.hasSource(entry.id) == true
         val blur by transition.animateDp(
             transitionSpec = {
-                tween(if (blurEnabled && targetState == EnterExitState.PostExit) OpeningDuration else ContainerDuration,
-                    easing = FastOutSlowInEasing)
+                tween(OpeningDuration, easing = FastOutSlowInEasing)
             }, label = "topic-feed-blur",
         ) { if (blurEnabled && it != EnterExitState.Visible) 6.dp else 0.dp }
         CompositionLocalProvider(LocalTopicTransitionSource provides source) {
@@ -271,8 +269,7 @@ internal fun TopicTransitionDetail(
     }
     val progress = if (activeSnapshot != null) animation.transition.animateFloat(
         transitionSpec = {
-            tween(if (targetState == EnterExitState.Visible) OpeningDuration else ContainerDuration,
-                easing = FastOutSlowInEasing)
+            tween(OpeningDuration, easing = FastOutSlowInEasing)
         }, label = "topic-card-progress",
     ) { if (it == EnterExitState.Visible) 1f else 0f } else rememberUpdatedState(1f)
     if (snapshot != null && !leaving && !entered.value && progress.value >= 1f) SideEffect {
