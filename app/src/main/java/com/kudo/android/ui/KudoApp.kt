@@ -4,8 +4,11 @@ import android.content.Intent
 import android.content.ComponentName
 import android.content.pm.PackageManager
 import android.net.Uri
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.foundation.focusGroup
@@ -206,8 +209,8 @@ fun KudoApp(app: AppContainer, incomingUrl: String? = null, linkSequence: Long =
                 TopicTransitionHost(topicTransitions, avatarTransitions) {
                 NavHost(nav, "root", Modifier.widthIn(max = 840.dp).fillMaxSize(),
                     enterTransition = { slideInHorizontally(tween(300)) { it } },
-                    exitTransition = { slideOutHorizontally(tween(300)) { -it / 4 } },
-                    popEnterTransition = { slideInHorizontally(tween(300)) { -it / 4 } },
+                    exitTransition = { slideOutHorizontally(tween(300)) { -it / 4 } + fadeOut(tween(260, easing = FastOutSlowInEasing)) },
+                    popEnterTransition = { slideInHorizontally(tween(300)) { -it / 4 } + fadeIn(tween(260, easing = FastOutSlowInEasing)) },
                     popExitTransition = { slideOutHorizontally(tween(300)) { it } }) {
                     topicListComposable("root") {
                         val directory = model("community-directory") { CommunityDirectoryViewModel(app.repository) }

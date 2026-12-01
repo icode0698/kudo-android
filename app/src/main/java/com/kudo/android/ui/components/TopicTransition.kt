@@ -9,6 +9,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDp
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Box
@@ -197,7 +198,7 @@ internal fun NavGraphBuilder.topicDetailComposable(
             else slideInHorizontally(tween(300)) { it }
         },
         popEnterTransition = {
-            slideInHorizontally(tween(300)) { -it / 4 }
+            slideInHorizontally(tween(300)) { -it / 4 } + fadeIn(tween(260, easing = FastOutSlowInEasing))
         },
         popExitTransition = {
             if (initialState.hasTopicTransition()) ExitTransition.None
