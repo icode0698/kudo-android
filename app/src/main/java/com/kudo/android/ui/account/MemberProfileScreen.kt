@@ -62,11 +62,13 @@ internal fun MemberProfileScreen(user: Member, repository: CommunityRepository?,
     about: () -> Unit, profile: () -> Unit, destination: (AccountDestination) -> Unit, downloads: () -> Unit = {},
     statusBarStyle: (Boolean?) -> Unit, imageLibrary: () -> Unit = {}, apps: () -> Unit = {}) {
     val store = LocalTabNavigationStore.current
-    var member by remember(user.id, user.username) { mutableStateOf(user) }
-    var summary by remember(user.id, user.username) { mutableStateOf<UserSummary?>(null) }
-    var summaryError by remember(user.id, user.username) { mutableStateOf(false) }
+    val statsKey = "profile:${user.id}:${user.username}:stats"
+    val cachedStats = store?.stats(statsKey)
+    var member by remember(statsKey) { mutableStateOf(cachedStats?.member ?: user) }
+    var summary by remember(statsKey) { mutableStateOf<UserSummary?>(cachedStats?.summary) }
+    var summaryError by remember(statsKey) { mutableStateOf(false) }
     var refresh by remember(user.id) { mutableIntStateOf(0) }
-    var loading by remember(user.id) { mutableStateOf(repository != null) }
+    var loading by remember(statsKey) { mutableStateOf(repository != null && cachedStats == null) }
     val savedProfile = store?.position("profile:${user.id}")
     val scroll = rememberLazyListState(savedProfile?.first ?: 0, savedProfile?.second ?: 0)
     val backdrop = rememberLayerBackdrop()
@@ -76,20 +78,26 @@ internal fun MemberProfileScreen(user: Member, repository: CommunityRepository?,
     val surface = MaterialTheme.colorScheme.surface
     val themeInk = MaterialTheme.colorScheme.onSurface
     var backgroundLoaded by remember(user.id, member.profileBackground) { mutableStateOf(false) }
-    LaunchedEffect(user.id, user.username, repository, refresh) {
+    LaunchedEffect(statsKey, repository, refresh) {
         if (repository == null) return@LaunchedEffect
+        // 切回「我的」时已有统计快照，直接显示；只有首次进入、再次点击当前 tab 或重试才重新获取
+        if (refresh == 0 && cachedStats != null) return@LaunchedEffect
         loading = true; summaryError = false
         supervisorScope {
             launch {
                 try {
                     withContext(Dispatchers.IO) { repository.user(user.username) }
                         .takeIf { it.id == user.id && it.username.equals(user.username, true) }?.let { member = it }
+                    store?.saveStats(statsKey, member, summary)
                 } catch (e: CancellationException) { throw e } catch (_: Exception) { }
             }
             launch {
                 try { summary = withContext(Dispatchers.IO) { repository.userSummary(user.username) } }
                 catch (e: CancellationException) { throw e } catch (_: Exception) { summaryError = true }
-                finally { loading = false }
+                finally {
+                    loading = false
+                    store?.saveStats(statsKey, member, summary)
+                }
             }
         }
     }
