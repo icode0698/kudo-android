@@ -81,14 +81,14 @@ fun FeedScreen(state: FeedState, user: Member?, select: (String) -> Unit, refres
     val surface = MaterialTheme.colorScheme.surface
     val canBlur = glass != GlassMode.TRANSLUCENT && Build.VERSION.SDK_INT >= 31
     val canRefract = glass == GlassMode.LIQUID && Build.VERSION.SDK_INT >= 33
-    var headerHeight by rememberSaveable { mutableIntStateOf(0) }
+    val store = LocalTabNavigationStore.current
+    var headerHeight by rememberSaveable { mutableIntStateOf(store?.height("home:header") ?: 0) }
     val contentTopPadding = with(LocalDensity.current) { headerHeight.toDp() }
     Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).nestedScroll(scrollBehavior.nestedScrollConnection)) {
         val tabs = normalizeHomeTabs(homeTabs ?: defaultHomeTabs(user != null), user != null).map {
             it.key to if (it.key == FeedFilter.NEW.value && state.newCount != null) "新 (${state.newCount})" else it.label
         }
         key(user?.id, user?.unifiedNew) {
-            val store = LocalTabNavigationStore.current
             val savedPage = store?.page("home")
             val initialPagerPage = savedPage?.takeIf { it < tabs.size }
                 ?: tabs.indexOfFirst { it.first == state.filter }.coerceAtLeast(0)
@@ -108,8 +108,6 @@ fun FeedScreen(state: FeedState, user: Member?, select: (String) -> Unit, refres
                 refresh()
             }
             LaunchedEffect(pager, tabs.map { it.first }) {
-                val selectedIndex = tabs.indexOfFirst { it.first == state.filter }.coerceAtLeast(0)
-                if (pager.currentPage != selectedIndex) pager.scrollToPage(selectedIndex)
                 var previousPage = pager.settledPage
                 snapshotFlow { pager.settledPage }.distinctUntilChanged().collect { index ->
                     val value = tabs.getOrNull(index)?.first ?: return@collect
@@ -124,9 +122,13 @@ fun FeedScreen(state: FeedState, user: Member?, select: (String) -> Unit, refres
                     previousPage = index
                 }
             }
+            var previousFilter by remember(user?.id, user?.unifiedNew) { mutableStateOf(state.filter) }
             LaunchedEffect(state.filter) {
                 val index = tabs.indexOfFirst { it.first == state.filter }
-                if (index >= 0 && pager.currentPage != index && !pager.isScrollInProgress) pager.scrollToPage(index)
+                if (state.filter != previousFilter && index >= 0 && pager.currentPage != index && !pager.isScrollInProgress) {
+                    pager.scrollToPage(index)
+                }
+                previousFilter = state.filter
             }
             HorizontalPager(pager, Modifier.fillMaxSize().layerBackdrop(backdrop).testTag("home-pager"), key = { tabs.getOrNull(it)?.first ?: "removed:$it" }) { index ->
                 val value = tabs.getOrNull(index)?.first ?: return@HorizontalPager
@@ -148,7 +150,10 @@ fun FeedScreen(state: FeedState, user: Member?, select: (String) -> Unit, refres
                         }, contentTopPadding = contentTopPadding)
                 }
             }
-            Column(Modifier.fillMaxWidth().onSizeChanged { headerHeight = it.height }
+            Column(Modifier.fillMaxWidth().onSizeChanged { height ->
+                headerHeight = height
+                store?.saveHeight("home:header", height)
+            }
                 .drawPlainBackdrop(backdrop, shape = { RoundedCornerShape(0.dp) }, effects = {
                     val collapsed = scrollBehavior.state.collapsedFraction
                     if (canBlur && collapsed > 0f) { vibrancy(); blur(4.dp.toPx() * collapsed) }

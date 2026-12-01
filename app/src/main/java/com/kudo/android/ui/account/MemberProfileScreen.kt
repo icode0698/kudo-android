@@ -101,7 +101,7 @@ internal fun MemberProfileScreen(user: Member, repository: CommunityRepository?,
         val heightLimit = (maxHeight - 120.dp).coerceAtLeast(minimumHeight)
         // Preserve the existing avatar and inner spacing independently of the natural header height.
         val layoutRoom = maxWidth.coerceAtMost(heightLimit)
-        var measuredHeight by remember(user.id) { mutableIntStateOf(0) }
+        var measuredHeight by remember(user.id) { mutableIntStateOf(store?.height("profile:${user.id}:measured") ?: 0) }
         val height = with(density) {
             (if (measuredHeight > 0) measuredHeight.toDp() else layoutRoom).coerceIn(minimumHeight, heightLimit).toPx()
         }
@@ -163,9 +163,10 @@ internal fun MemberProfileScreen(user: Member, repository: CommunityRepository?,
                         .offset { IntOffset(0, -visibleCollapse.toInt()) }
                         .wrapContentHeight(Alignment.Top, unbounded = true)
                         .heightIn(min = minimumHeight, max = heightLimit)
-                        .onSizeChanged {
-                            if (collapsed && collapse > 0f) collapse = (it.height - minimum).coerceAtLeast(0f)
-                            measuredHeight = it.height
+                        .onSizeChanged { size ->
+                            if (collapsed && collapse > 0f) collapse = (size.height - minimum).coerceAtLeast(0f)
+                            measuredHeight = size.height
+                            store?.saveHeight("profile:${user.id}:measured", size.height)
                         }) {
                     backgroundLoaded = it
                 }

@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 internal class TabNavigationStore {
     private val positions = mutableMapOf<String, Pair<Int, Int>>()
     private val pages = mutableMapOf<String, Int>()
+    private val heights = mutableMapOf<String, Int>()
     private var reselectTab by mutableIntStateOf(-1)
     private var reselectRevision by mutableLongStateOf(0L)
 
@@ -22,6 +23,12 @@ internal class TabNavigationStore {
 
     fun savePage(key: String, page: Int) {
         pages[key] = page.coerceAtLeast(0)
+    }
+
+    fun height(key: String): Int = heights[key] ?: 0
+
+    fun saveHeight(key: String, height: Int) {
+        heights[key] = height.coerceAtLeast(0)
     }
 
     fun reselect(tab: Int) {

@@ -57,7 +57,7 @@ internal fun MemberNotificationsScreen(vm: AccountViewModel, login: () -> Unit, 
     val canBlur = settings.glass != GlassMode.TRANSLUCENT && Build.VERSION.SDK_INT >= 31
     val canRefract = settings.glass == GlassMode.LIQUID && Build.VERSION.SDK_INT >= 33
     val surface = MaterialTheme.colorScheme.surface
-    var toolbarHeight by remember { mutableIntStateOf(0) }
+    var toolbarHeight by remember { mutableIntStateOf(store?.height("notifications:toolbar") ?: 0) }
     val toolbarPadding = with(LocalDensity.current) { toolbarHeight.toDp() }
     Box(Modifier.fillMaxSize().semantics { paneTitle = "消息" }.testTag("member-notifications")) {
         HorizontalPager(pager, Modifier.fillMaxSize().layerBackdrop(backdrop).background(MaterialTheme.colorScheme.background)
@@ -167,7 +167,10 @@ internal fun MemberNotificationsScreen(vm: AccountViewModel, login: () -> Unit, 
                 }
             }
         }
-        Box(Modifier.fillMaxWidth().onSizeChanged { toolbarHeight = it.height }
+        Box(Modifier.fillMaxWidth().onSizeChanged { height ->
+            toolbarHeight = height
+            store?.saveHeight("notifications:toolbar", height)
+        }
             .drawPlainBackdrop(backdrop, shape = { RoundedCornerShape(0.dp) }, onDrawSurface = {
                 drawRect(surface.copy(alpha = if (canBlur) .2f else .94f))
             }, effects = {

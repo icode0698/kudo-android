@@ -131,7 +131,7 @@ internal fun CommunityDirectoryScreen(state: CommunityDirectoryState, refresh: (
     val canBlur = glass != GlassMode.TRANSLUCENT && Build.VERSION.SDK_INT >= 31
     val canRefract = glass == GlassMode.LIQUID && Build.VERSION.SDK_INT >= 33
     val surface = MaterialTheme.colorScheme.surface
-    var toolbarHeight by remember { mutableIntStateOf(0) }
+    var toolbarHeight by remember { mutableIntStateOf(store?.height("$scopeKey:toolbar") ?: 0) }
     val toolbarPadding = with(LocalDensity.current) { toolbarHeight.toDp() }
     Box(Modifier.fillMaxSize().testTag("community-directory")) {
         Box(Modifier.fillMaxSize().layerBackdrop(backdrop).background(MaterialTheme.colorScheme.background)
@@ -201,7 +201,10 @@ internal fun CommunityDirectoryScreen(state: CommunityDirectoryState, refresh: (
                 }
             }
         }
-        Column(Modifier.fillMaxWidth().onSizeChanged { toolbarHeight = it.height }
+        Column(Modifier.fillMaxWidth().onSizeChanged { height ->
+            toolbarHeight = height
+            if (!expanded) store?.saveHeight("$scopeKey:toolbar", height)
+        }
             .drawPlainBackdrop(backdrop, shape = { RoundedCornerShape(0.dp) }, onDrawSurface = {
                 drawRect(surface.copy(alpha = if (canBlur) .2f else .94f))
             }, effects = {
