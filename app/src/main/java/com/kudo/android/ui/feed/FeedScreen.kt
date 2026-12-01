@@ -150,9 +150,9 @@ fun FeedScreen(state: FeedState, user: Member?, select: (String) -> Unit, refres
                         }, contentTopPadding = contentTopPadding)
                 }
             }
-            Column(Modifier.fillMaxWidth().onSizeChanged { height ->
-                headerHeight = height
-                store?.saveHeight("home:header", height)
+            Column(Modifier.fillMaxWidth().onSizeChanged { size ->
+                headerHeight = size.height
+                store?.saveHeight("home:header", size.height)
             }
                 .drawPlainBackdrop(backdrop, shape = { RoundedCornerShape(0.dp) }, effects = {
                     val collapsed = scrollBehavior.state.collapsedFraction

@@ -167,9 +167,9 @@ internal fun MemberNotificationsScreen(vm: AccountViewModel, login: () -> Unit, 
                 }
             }
         }
-        Box(Modifier.fillMaxWidth().onSizeChanged { height ->
-            toolbarHeight = height
-            store?.saveHeight("notifications:toolbar", height)
+        Box(Modifier.fillMaxWidth().onSizeChanged { size ->
+            toolbarHeight = size.height
+            store?.saveHeight("notifications:toolbar", size.height)
         }
             .drawPlainBackdrop(backdrop, shape = { RoundedCornerShape(0.dp) }, onDrawSurface = {
                 drawRect(surface.copy(alpha = if (canBlur) .2f else .94f))

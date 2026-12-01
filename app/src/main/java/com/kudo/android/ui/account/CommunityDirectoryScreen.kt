@@ -201,9 +201,9 @@ internal fun CommunityDirectoryScreen(state: CommunityDirectoryState, refresh: (
                 }
             }
         }
-        Column(Modifier.fillMaxWidth().onSizeChanged { height ->
-            toolbarHeight = height
-            if (!expanded) store?.saveHeight("$scopeKey:toolbar", height)
+        Column(Modifier.fillMaxWidth().onSizeChanged { size ->
+            toolbarHeight = size.height
+            if (!expanded) store?.saveHeight("$scopeKey:toolbar", size.height)
         }
             .drawPlainBackdrop(backdrop, shape = { RoundedCornerShape(0.dp) }, onDrawSurface = {
                 drawRect(surface.copy(alpha = if (canBlur) .2f else .94f))
