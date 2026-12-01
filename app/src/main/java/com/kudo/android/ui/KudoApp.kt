@@ -4,8 +4,6 @@ import android.content.Intent
 import android.content.ComponentName
 import android.content.pm.PackageManager
 import android.net.Uri
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.core.tween
@@ -207,10 +205,10 @@ fun KudoApp(app: AppContainer, incomingUrl: String? = null, linkSequence: Long =
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.TopCenter) {
                 TopicTransitionHost(topicTransitions, avatarTransitions) {
                 NavHost(nav, "root", Modifier.widthIn(max = 840.dp).fillMaxSize(),
-                    enterTransition = { slideInHorizontally(tween(300)) { it } + fadeIn(tween(220)) },
-                    exitTransition = { slideOutHorizontally(tween(300)) { -it / 4 } + fadeOut(tween(180)) },
-                    popEnterTransition = { slideInHorizontally(tween(300)) { -it / 4 } + fadeIn(tween(220)) },
-                    popExitTransition = { slideOutHorizontally(tween(300)) { it } + fadeOut(tween(200)) }) {
+                    enterTransition = { slideInHorizontally(tween(300)) { it } },
+                    exitTransition = { slideOutHorizontally(tween(300)) { -it / 4 } },
+                    popEnterTransition = { slideInHorizontally(tween(300)) { -it / 4 } },
+                    popExitTransition = { slideOutHorizontally(tween(300)) { it } }) {
                     topicListComposable("root") {
                         val directory = model("community-directory") { CommunityDirectoryViewModel(app.repository) }
                         val feed = model("feed") { FeedViewModel(app.repository, initialUser = account.user, updates = DiscourseMessageBus(app.client, userAgent = app.userAgent, route = app.network::client), initialHomeTabs = configuredHomeTabs, autoLoad = sessionStable) }
