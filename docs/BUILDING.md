@@ -61,27 +61,13 @@ python scripts/generate_signing.py
 
 Debug 与 Release 保持相同包名、使用不同签名，不能互相覆盖安装。新生成的 Debug 证书也与此前机器默认签名不同；需要保留手机数据时，请继续使用原签名构建，不要直接卸载旧应用。
 
-## Sentry 符号映射
+## R8 混淆映射
 
-本地 Debug 和 Release 均不应用 Sentry Gradle 插件，不生成 Sentry mapping UUID、不注册上传任务；即使本机配置了 Sentry 凭据也不会上传。R8 仍会生成本地 `app/build/outputs/mapping/release/mapping.txt`，可自行留存。
-
-只有 GitHub Actions 的 Tag 签名 Release 步骤显式传入 `-PsentryCiUpload=true`，上传该次构建的 R8 mapping，并将对应 UUID 写入 APK。普通 `main` 缓存构建和 JVM/Lint 检查不启用。插件仅处理 mapping，关闭自动 SDK 安装、性能插桩、运行时优化、源码及原生符号上传和插件遥测；App 的错误上报仍由用户授权后手动初始化。
-
-在仓库 **Settings → Secrets and variables → Actions** 配置：
-
-| 类型 | 名称 | 内容 |
-| --- | --- | --- |
-| Repository secret | `SENTRY_AUTH_TOKEN` | 有 mapping 上传权限的 Sentry Auth Token |
-| Repository variable | `SENTRY_ORG` | Sentry 组织 slug |
-| Repository variable | `SENTRY_PROJECT` | Sentry 项目 slug |
-
-DSN 只接收错误，不能代替上传 Token。缺少以上配置会停止 Tag 正式构建，日志只显示缺少的变量名称。本地不要传入 `sentryCiUpload`；在 GitHub Actions 外误传 `true` 会直接报错。
-
-可运行 `:app:verifySentryBuild` 检查当前构建模式及实际上传任务，不执行上传。正常本地输出应为 `local mode, no plugin or upload tasks`。同版本本地包与 CI 包不共用 mapping UUID，应保留各自产物对应的 mapping；本地包不会自动关联 CI 的映射。
+应用不接入第三方崩溃上报或遥测服务，本地与 CI 均不上传 R8 mapping。Release 构建仍启用 R8，映射文件生成在 `app/build/outputs/mapping/release/mapping.txt`，可自行留存用于本地反混淆；各次构建的 mapping 不通用，需与对应 APK 一起保留。
 
 ## 云端打包调试 APK
 
-[build-apk.yml](../.github/workflows/build-apk.yml) 提供一个**不需要任何 Repository Secrets** 的 APK 产物入口：推送 `main` 自动运行，也可在 **Actions → Android Debug APK → Run workflow** 手动触发。它只执行 `assembleDebug`，使用 GitHub runner 自带的 Android 默认调试证书，不读取仓库密钥、不启用 Sentry、也不创建 GitHub Release。
+[build-apk.yml](../.github/workflows/build-apk.yml) 提供一个**不需要任何 Repository Secrets** 的 APK 产物入口：推送 `main` 自动运行，也可在 **Actions → Android Debug APK → Run workflow** 手动触发。它只执行 `assembleDebug`，使用 GitHub runner 自带的 Android 默认调试证书，不读取仓库密钥、也不创建 GitHub Release。
 
 | 参数 | 说明 |
 | --- | --- |
@@ -95,7 +81,7 @@ DSN 只接收错误，不能代替上传 Token。缺少以上配置会停止 Tag
 
 ## 云端打包签名正式 APK
 
-[build-release.yml](../.github/workflows/build-release.yml) 提供一个**带正式签名**的手动打包入口：**Actions → Android Signed Release APK → Run workflow**。它与上面的无密钥调试包并存、互不触发；不创建 GitHub Release、不上传 Sentry mapping。
+[build-release.yml](../.github/workflows/build-release.yml) 提供一个**带正式签名**的手动打包入口：**Actions → Android Signed Release APK → Run workflow**。它与上面的无密钥调试包并存、互不触发；不创建 GitHub Release。
 
 一次性准备签名密钥（会覆盖仓库现有四个签名 Secrets，请确认不再需要旧身份）：
 
