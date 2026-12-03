@@ -275,10 +275,14 @@ internal fun CommunitySheet(
                 }
                 // 展开行程定型后内容高度一次给到终值，整段手势不再变化；LazyColumn 的
                 // heightIn(max=480+growth) 只在首次上滑时重测一次，之后不重建滚动容器。
+                // 展开态让内容 Column 填满面板剩余空间：回复少时内容下方原本留白属于面板、
+                // 不在 verticalScroll 内，滑动那段无法派发 nested scroll，窗口下滑关闭无响应。
+                // fill 只随 pinned 一次性切换（与面板高度定型同帧、animateContentSize 已移除），
+                // 子项仍从顶部排布，LazyColumn 高度由内容决定，不会把底部提示推到底部。
                 CompositionLocalProvider(
                     LocalSheetExpandGrowth provides with(density) { (if (pinned) expandLimitPx() else 0f).toDp() }
                 ) {
-                    Column(Modifier.weight(1f, fill = false)
+                    Column(Modifier.weight(1f, fill = expandable && pinned)
                         .then(if (scrollContent) Modifier.verticalScroll(rememberScrollState()) else Modifier)
                         .padding(contentPadding), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
                 }
