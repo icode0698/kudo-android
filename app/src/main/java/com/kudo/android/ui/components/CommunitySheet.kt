@@ -15,7 +15,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.*
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.*
 import androidx.compose.ui.input.pointer.pointerInput
@@ -71,9 +70,9 @@ internal fun CommunitySheet(
     var expandJob by remember { mutableStateOf<Job?>(null) }
     var downDrag by remember { mutableFloatStateOf(0f) }
     var availableHeight by remember { mutableFloatStateOf(0f) }
-    // 展开补间的高度补偿：面板高度先一次性到终值，用合成层位移补回视觉位置。
-    // spring 只动 translationY，不逐帧改 heightIn，避免 LazyColumn 重测与 backdrop 按新尺寸重采样。
-    var expandLayerOffset by remember { mutableFloatStateOf(0f) }
+    // 面板视觉高度与内容高度解耦：内容高度抬手时一次到终值（LazyColumn 只重测一次），
+    // 面板高度用 spring 平滑追赶。不再用合成层把整个面板反向推下屏幕，避免抬手后窗口先掉下去再飞回来。
+    var panelVisualExpand by remember { mutableFloatStateOf(0f) }
     val gestureThreshold = with(density) { 40.dp.toPx() }
     val expandedInsetPx = with(density) { if (expandedTopInset == Dp.Unspecified) 0f else expandedTopInset.toPx() }
     fun expandLimit(): Float = (availableHeight - expandedInsetPx - expandStart).coerceAtLeast(0f)
@@ -94,24 +93,39 @@ internal fun CommunitySheet(
         offset = (offset + delta).coerceIn(0f, panelHeight)
         return offset - old
     }
-    fun dragExpand(delta: Float) {
-        if (!expandable || expanded || offset > 0f) return
+    /** 返回本次真正用于展开的上滑量；未消费的部分由 onPreScroll 当帧透传给内容区。 */
+    fun dragExpand(delta: Float): Float {
+        if (!expandable || expanded || offset > 0f) return 0f
         val firstMove = expandDrag == 0f
         expandDrag += delta
         // 进入动画尚未结束时不改面板高度：slideIn 的位移量按面板尺寸取样，动画期间改高度
-        // 会让进入动画重新取样，表现为窗口重新从底部弹出。手势量先累积，动画结束后再响应。
-        if (!visibility.isIdle) return
+        // 会让进入动画重新取样，表现为窗口重新从底部弹出。手势量先累积且不透传，冻结内容区。
+        if (!visibility.isIdle) return delta
         // 只有从完全折叠态起手才记录起点；动画中途再次上滑时 expandDrag 已被清零，
         // 若此时重取 panelHeight 会把动画中间高度当成起点，造成面板突然变高
         if (firstMove && panelExpand == 0f && expandJob == null) expandStart = panelHeight
         expandJob?.cancel()
         expandJob = null
+        val before = panelExpand
         panelExpand = (panelExpand + delta).coerceIn(0f, expandLimit())
+        panelVisualExpand = panelExpand
+        if (panelExpand >= expandLimit()) {
+            // 到顶立即交还滚动权：父级下一帧不再拦截；清零待判定量让 fling 也直接透传内容区
+            expanded = true
+            expandDrag = 0f
+        }
+        return panelExpand - before
     }
+    /** 回弹路径：内容高度与面板高度同步回收，保证视觉连续。 */
     fun animatePanel(to: Float, onEnd: () -> Unit = {}) {
         expandJob?.cancel()
         expandJob = scope.launch {
-            Animatable(panelExpand).animateTo(to, spring(stiffness = Spring.StiffnessMediumLow)) { panelExpand = value }
+            val fromExpand = panelExpand
+            val fromVisual = panelVisualExpand
+            Animatable(0f).animateTo(1f, spring(stiffness = Spring.StiffnessMediumLow)) {
+                panelExpand = (fromExpand + (to - fromExpand) * value).coerceAtLeast(0f)
+                panelVisualExpand = (fromVisual + (to - fromVisual) * value).coerceAtLeast(0f)
+            }
             onEnd()
             expandJob = null
         }
@@ -121,17 +135,14 @@ internal fun CommunitySheet(
         val shouldExpand = expandDrag >= gestureThreshold
         expandDrag = 0f
         if (!shouldExpand) { animatePanel(0f); return }
-        // 高度一次性到终值，视觉位置由合成层位移补回：spring 只动 translationY，
-        // 不逐帧改 heightIn，避免 LazyColumn 重测与 backdrop 按新尺寸重采样造成的卡顿。
-        val previous = panelExpand
         val limit = expandLimit()
+        // 内容高度一次性到终值：LazyColumn 只重测一次，补间中不逐帧改高度。
+        // 面板高度由 panelVisualExpand 平滑追上，视觉上是面板长高、内容从裁切区逐段露出。
         panelExpand = limit
-        // 展开标记提前到判定成功时：内容结构与上滑透传立即生效，不必等动画结束。
         expanded = true
-        expandLayerOffset = (limit - previous).coerceAtLeast(0f)
         expandJob?.cancel()
         expandJob = scope.launch {
-            Animatable(expandLayerOffset).animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow)) { expandLayerOffset = value }
+            Animatable(panelVisualExpand).animateTo(limit, spring(stiffness = Spring.StiffnessMediumLow)) { panelVisualExpand = value }
             expandJob = null
         }
     }
@@ -155,8 +166,7 @@ internal fun CommunitySheet(
             if (expanded && available.y < 0f) downDrag = 0f
             // 到顶后不再全量消费上滑，直接透传给内容区，避免展开动画期间手指不离屏却滚不动列表。
             if (expandable && !expanded && offset <= 0f && available.y < 0f && availableHeight > 0f && panelExpand < expandLimit()) {
-                dragExpand(-available.y)
-                return Offset(0f, available.y)
+                return Offset(0f, -dragExpand(-available.y))
             }
             if (offset > 0f && available.y < 0f) return Offset(0f, drag(available.y))
             return Offset.Zero
@@ -187,7 +197,7 @@ internal fun CommunitySheet(
         if (!visibility.currentState && !visibility.targetState) {
             settling?.cancel(); expandJob?.cancel()
             offset = 0f; expanded = false; expandStart = 0f; expandDrag = 0f; panelExpand = 0f
-            downDrag = 0f; expandLayerOffset = 0f
+            downDrag = 0f; panelVisualExpand = 0f
         } else if (visibility.isIdle) {
             // 进入动画期间累积的上滑量在动画结束后作废：那段手势没有改变面板高度，
             // 若保留会在松手时突然展开，用户感受是"没滑却自己展开"。
@@ -209,7 +219,7 @@ internal fun CommunitySheet(
             val growing = expandable && (expanded || panelExpand > 0f)
             val panelTarget = if (growing) {
                 val start = with(density) { expandStart.toDp() }
-                val grown = with(density) { panelExpand.toDp() }
+                val grown = with(density) { panelVisualExpand.toDp() }
                 (start + grown).coerceAtLeast(0.dp).coerceAtMost(expandedHeight)
             } else 0.dp
             val panelMin = if (growing) panelTarget else 0.dp
@@ -227,8 +237,6 @@ internal fun CommunitySheet(
                     enter = slideInVertically(tween(240)) { if (expandable) with(density) { maxHeight.toPx().roundToInt() } else it },
                     exit = slideOutVertically(tween(180)) { if (expandable) with(density) { maxHeight.toPx().roundToInt() } else it })
                 .offset { IntOffset(0, offset.roundToInt()) }
-                // 展开补间只动合成层位移：高度已一次性到终值，这里把视觉位置补回起点后平滑归零。
-                .graphicsLayer { translationY = expandLayerOffset }
                 .onSizeChanged { size ->
                     panelHeight = size.height.toFloat().coerceAtLeast(1f)
                     if (expandable && !expanded && expandDrag == 0f && panelExpand == 0f && expandJob == null)
@@ -258,14 +266,7 @@ internal fun CommunitySheet(
                             drag(delta)
                         }
                     }, Orientation.Vertical, enabled = dismissEnabled,
-                        onDragStarted = {
-                            settling?.cancel(); expandJob?.cancel(); expandJob = null
-                            // 展开补间被打断时合成层位移平滑归零，避免停在"高度已到终值但视觉仍被下推"的中间态
-                            if (expandLayerOffset > 0f) expandJob = scope.launch {
-                                Animatable(expandLayerOffset).animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow)) { expandLayerOffset = value }
-                                expandJob = null
-                            }
-                        },
+                        onDragStarted = { settling?.cancel(); expandJob?.cancel(); expandJob = null },
                         onDragStopped = { velocity ->
                             if (expandDrag > 0f) settleExpand()
                             else if (expanded && downDrag > 0f) settleExpandedDismiss()
@@ -277,17 +278,14 @@ internal fun CommunitySheet(
                 if (showTitle) Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 14.dp)) {
                     Text(title, Modifier.align(Alignment.Center), style = MaterialTheme.typography.titleMedium)
                 }
-                // 只在展开动画真正完成后才切换内容区结构。若拖动第一帧就移除 verticalScroll、
-                // 把 weight 切成 fill 并让 LazyColumn 改 fillMaxHeight，会在手势进行中重建滚动
-                // 容器、打断嵌套滚动，导致内容区上滑只跟手一帧就回弹。拖动中的高度跟随改由
-                // LocalSheetExpandGrowth 传数值，保持 modifier 类型不变。
-                val sheetFilling = expanded
+                // 结构在手势全程保持不变：高度跟随只由 LocalSheetExpandGrowth 传数值，
+                // 到顶时不再移除 verticalScroll / 切 weight(fill)，避免重建滚动容器打断嵌套滚动。
                 CompositionLocalProvider(
-                    LocalSheetExpanded provides sheetFilling,
+                    LocalSheetExpanded provides expanded,
                     LocalSheetExpandGrowth provides with(density) { panelExpand.toDp() }
                 ) {
-                    Column(Modifier.weight(1f, fill = sheetFilling)
-                        .then(if (scrollContent && !sheetFilling) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                    Column(Modifier.weight(1f, fill = false)
+                        .then(if (scrollContent) Modifier.verticalScroll(rememberScrollState()) else Modifier)
                         .padding(contentPadding), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
                 }
                 if (showActions) CompositionLocalProvider(LocalSheetActions provides true) {

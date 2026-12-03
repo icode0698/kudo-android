@@ -353,11 +353,9 @@ fun TopicScreen(state: TopicState, glass: GlassMode, back: () -> Unit, retry: ()
             LiquidModal(threadVisibility, "评论回复", true, modalBackdrop, glass, { threadVisibility.targetState = false },
                 expandable = true, expandedTopInset = headerInset, animateContentHeight = true) {
                 if (thread != null && detail != null) {
-                    val sheetExpanded = LocalSheetExpanded.current
                     val expandGrowth = LocalSheetExpandGrowth.current
                     LazyColumn(state = threadList, modifier = Modifier.fillMaxWidth()
-                        .then(if (sheetExpanded) Modifier.fillMaxHeight()
-                              else Modifier.heightIn(max = 480.dp + expandGrowth))
+                        .heightIn(max = 480.dp + expandGrowth)
                         .testTag("thread-posts")) {
                         itemsIndexed(thread.replies, key = { _, post -> post.id }) { index, post ->
                             if (index > 0) HorizontalDivider()
