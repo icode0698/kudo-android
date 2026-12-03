@@ -149,5 +149,5 @@ jobs:
             echo "- Package: com.kudo.android"
             echo "- Version: $VERSION_NAME"
             echo "- SHA256: $checksum"
-            echo '- Signed with the repository release certificate. No Release is created and no Sentry mapping is uploaded.'
+            echo '- Signed with the repository release certificate. No Release is created.'
           } >> "$GITHUB_STEP_SUMMARY"
