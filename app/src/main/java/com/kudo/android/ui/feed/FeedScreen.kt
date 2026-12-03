@@ -119,18 +119,12 @@ fun FeedScreen(state: FeedState, user: Member?, select: (String) -> Unit, refres
                 refresh()
             }
             LaunchedEffect(pager, tabs.map { it.first }) {
-                var previousPage = pager.settledPage
                 snapshotFlow { pager.settledPage }.distinctUntilChanged().collect { index ->
                     val value = tabs.getOrNull(index)?.first ?: return@collect
                     if (value == "categories") {
                         if (homeTabs != null) currentSelect(value)
                         currentCategories()
                     } else currentSelect(value)
-                    if (index != previousPage) {
-                        scrollBehavior.state.heightOffset = 0f
-                        scrollBehavior.state.contentOffset = 0f
-                    }
-                    previousPage = index
                 }
             }
             var previousFilter by remember(user?.id, user?.unifiedNew) { mutableStateOf(state.filter) }

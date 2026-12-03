@@ -8,7 +8,7 @@ Status: implemented
 
 ## Decision
 
-在 root destination 内以 `remember(account.user?.id)` 持有 TabNavigationStore，经 CompositionLocal 提供给四个页面。Store 按字符串键保存首页、社区目录、消息与个人页的列表首项索引/偏移、Pager 页码以及每个 tab 的 reselect 序号；账号切换即重建 Store，位置不跨账号复用。四个页面创建列表状态时以保存值作为初始 index/offset，并在数据就绪后显式 scrollToItem 恢复，避免异步加载导致初始偏移失效。dispose 时回写当前位置。
+以 `remember(account.user?.id)` 在 NavHost 之外持有 TabNavigationStore，经 CompositionLocal 提供给四个页面（2026-12-03 上提生命周期，使进入二级页面再返回时 Store 不被 dispose，详见 [tab-and-directory-transition-regressions](../../implemented/bug-fix/2026-12-03-tab-and-directory-transition-regressions.md)）。Store 按字符串键保存首页、社区目录、消息与个人页的列表首项索引/偏移、Pager 页码以及每个 tab 的 reselect 序号；账号切换即重建 Store，位置不跨账号复用。四个页面创建列表状态时以保存值作为初始 index/offset，并在数据就绪后显式 scrollToItem 恢复，避免异步加载导致初始偏移失效。dispose 时回写当前位置。
 
 底栏点击回调改为：点击不同页只赋值 selected；点击当前页调用 `reselect(tab)` 递增序号。各页面以挂载时的序号为基线，只在序号增大时回顶并刷新，避免切回页面重建时重放上一次刷新。首页还重置折叠页头并同步筛选页；社区目录与消息页滚动到顶部后刷新；个人页回顶、收起折叠头并重新拉资料。首页 categories 子页复用社区目录组件但用 `inHome` 区分作用域键，且不响应 tab 1 的 reselect。
 
