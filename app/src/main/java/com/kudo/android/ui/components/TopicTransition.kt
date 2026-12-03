@@ -175,7 +175,12 @@ internal fun NavGraphBuilder.topicListComposable(
         val blurEnabled = LocalTopicTransitions.current?.hasSource(entry.id) == true
         val blur by transition.animateDp(
             transitionSpec = {
-                tween(OpeningDuration, easing = FastOutSlowInEasing)
+                // 必须与 NavHost 全局转场（KudoApp.kt，200ms LinearEasing）对齐：
+                // 这个 animateDp 挂在同一个 AnimatedContent transition 上，非线性的 300ms spec
+                // 会把 transition 总时长拉长并二次映射 predictive back 手势进度，导致返回不跟手。
+                // 只有一镜到底源页面才保留原有柔和曲线。
+                if (blurEnabled) tween(OpeningDuration, easing = FastOutSlowInEasing)
+                else tween(200, easing = LinearEasing)
             }, label = "topic-feed-blur",
         ) { if (blurEnabled && it != EnterExitState.Visible) 6.dp else 0.dp }
         CompositionLocalProvider(LocalTopicTransitionSource provides source) {

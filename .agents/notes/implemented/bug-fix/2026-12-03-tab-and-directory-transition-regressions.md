@@ -12,7 +12,9 @@ Status: implemented
 
 首页子 tab 切换只负责同步筛选与触发 `categories` 入口，不再触碰共享页头 offset；展开页头仍由显式信号负责：再次点击底部首页 tab、列表显式回顶/刷新、快速回顶动画。
 
-「所有类别」「所有标签」提升为真正的 NavHost destination `directory-all/{kind}?scope={scope}`，`kind` 决定初始 pager 页，`scope` 区分首页内嵌与底栏分类。入口传 `openAll` 回调改为 `nav.navigate`，返回由 `nav.popBackStack()` 完成，因此自动继承全局 200ms `LinearEasing` 水平滑动与 navigation-compose 2.9.7 内建的预测式返回位移。路由展开态两类目录都保持完整列表，切页不退回侧栏；路由态禁用局部 `BackHandler`，工具栏返回按钮直接 pop，返回事件只有单一消费者。`CommunityDirectoryScreen` 保留 `openAll == null` 时的局部模式，既有夹具与 UI 测试无需改动。目录 ViewModel 上提到 KudoApp 顶层，与路由展开页共享同一实例，避免进入展开页重复请求。
+「所有类别」「所有标签」提升为真正的 NavHost destination `directory-all/{kind}?scope={scope}`，`kind` 决定初始 pager 页，`scope` 区分首页内嵌与底栏分类。入口传 `openAll` 回调改为 `nav.navigate`，返回由 `nav.popBackStack()` 完成，因此继承全局 200ms `LinearEasing` 水平滑动与 navigation-compose 2.9.7 内建的预测式返回位移。路由展开态两类目录都保持完整列表，切页不退回侧栏；路由态禁用局部 `BackHandler`，工具栏返回按钮直接 pop，返回事件只有单一消费者。`CommunityDirectoryScreen` 保留 `openAll == null` 时的局部模式，既有夹具与 UI 测试无需改动。目录 ViewModel 上提到 KudoApp 顶层，与路由展开页共享同一实例，避免进入展开页重复请求。
+
+**返回跟手回归修复**：`directory-all`、`category/{id}`、`tag/{slug}` 都经 `topicListComposable` 注册，该函数在 NavHost 的同一个 `AnimatedContent.transition` 上挂了 `topic-feed-blur` 的 `transition.animateDp`，原本固定用 `tween(300, FastOutSlowInEasing)`。Compose 的 `SeekableTransitionState.seekTo` 用 `fraction × transition.totalDurationNanos` 求播放时间，而 `totalDurationNanos` 取该 transition 上所有子动画时长的最大值；这个 300ms 非线性子动画把总时长从 200ms 拉长，并把 linear 手势进度二次映射成 FastOutSlowIn 曲线，于是具体类别/标签页返回时页面位移与手指错位（先慢后快）。修复：`blurEnabled`（一镜到底源页面）分支保留原曲线，其余页面改用 `tween(200, LinearEasing)`，与 NavHost 四段转场的时长和 easing 完全对齐，总时长回到 200ms，seek 恢复线性。`topicDetailComposable` 的 `topic-card-progress`（第 272 行）同样用 FastOutSlowIn，但仅 `activeSnapshot != null` 的一镜到底场景启用，分类页不触发，保持不变。本轮未改 NavHost 四段（本就是 200ms LinearEasing）。
 
 `TabNavigationStore` 上提到 NavHost 之外、与账号同生命周期，`CompositionLocalProvider` 覆盖整个 NavHost。root destination 重建时 Store 不再被销毁，四个页面的统计快照、列表位置、Pager 页码、顶部高度与折叠状态都能在二级页返回后直接恢复；账号切换仍重建 Store，隔离不跨账号复用。
 
@@ -35,4 +37,4 @@ Store 提升后其存活期长于单个 destination，但短于进程；进程�
 
 ## Testing
 
-待执行：首页玻璃态下切换全部子 tab 保持搜索栏隐藏与玻璃采样；首页显式回顶、下拉刷新、再次点击底部 tab 仍能展开页头；底栏分类与首页内嵌分类的「所有类别」「所有标签」均从右滑入、手势返回跟手、返回后保留展开态与滚动位置；展开态切换类别/标签页不回侧栏；具体类别/标签页返回手势跟手且落回原展开态；「我的」进入设置、帖子、收藏、应用广场等选项页返回后统计不重新请求、位置与折叠高度不变；再次点击「我的」仍刷新；账号切换隔离位置与快照；浅深色及三种材质下目录展开页顶部材质正常。
+待执行：首页玻璃态下切换全部子 tab 保持搜索栏隐藏与玻璃采样；首页显式回顶、下拉刷新、再次点击底部 tab 仍能展开页头；底栏分类与首页内嵌分类的「所有类别」「所有标签」均从右滑入、手势返回全程线性跟手（无先慢后快）、返回后保留展开态与滚动位置；展开态切换类别/标签页不回侧栏；具体类别/标签页返回手势线性跟手且落回原展开态；一镜到底卡片展开返回仍是柔和曲线、无回归；「我的」进入设置、帖子、收藏、应用广场等选项页返回后统计不重新请求、位置与折叠高度不变；再次点击「我的」仍刷新；账号切换隔离位置与快照；浅深色及三种材质下目录展开页顶部材质正常。
