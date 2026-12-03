@@ -351,7 +351,7 @@ fun TopicScreen(state: TopicState, glass: GlassMode, back: () -> Unit, retry: ()
         Box(Modifier.fillMaxSize().then(if (overlayShowing) Modifier.clearAndSetSemantics {} else Modifier)
             .focusProperties { onEnter = { if (overlayShowing) cancelFocusChange() } }.focusGroup()) {
             LiquidModal(threadVisibility, "评论回复", true, modalBackdrop, glass, { threadVisibility.targetState = false },
-                expandable = true, expandedTopInset = headerInset) {
+                expandable = true, expandedTopInset = headerInset, animateContentHeight = true) {
                 if (thread != null && detail != null) {
                     val sheetExpanded = LocalSheetExpanded.current
                     LazyColumn(state = threadList, modifier = Modifier.fillMaxWidth()

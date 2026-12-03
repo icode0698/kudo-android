@@ -31,7 +31,7 @@ SheetGestureUiTest 先在旧实现失败，无法找到设置面板拖动条，�
 
 新增限高参数后，默认比例的 SheetGestureUiTest 3项与 SettingsModalUiTest 7项在同一台 RMX2202 / Android13 上全部通过，覆盖滚动优先、拖动关闭、回弹、焦点、遮罩以及深色大字；日志 artifacts/update-panel-cap-device.txt。显式 Debug 版本0.2.3 / 2005构建通过，原签名覆盖安装保留数据；笔记门禁通过。
 
-新增可选 `expandable` / `expandedTopInset`，默认关闭，仅评论回复面板启用。折叠态时内容区上滑在 `onPreScroll` 被父层消费、列表冻结、面板高度跟手增长；累计达到40dp松手动画补到展开态，否则回弹。展开态上滑不拦截，列表正常滚动；展开态内容到顶后继续下滑在 `onPostScroll` 消费，面板跟手下移，累计达到40dp松手直接关闭，不经过折叠态。把手沿用同一套判定。`expandedTopInset` 传入顶部导航栏实测高度，展开态上沿紧贴其下方；展开时内容槽改为填充并撤销外层 `verticalScroll`，避免与内层回复列表双滚动。`LocalSheetExpanded` 向内容暴露展开状态。默认 `expandable=false` 的其余面板保持原有滚动优先、拖动关闭与回弹阈值，行为不变。
+新增可选 `expandable` / `expandedTopInset`，默认关闭，仅评论回复面板启用。折叠态时内容区上滑在 `onPreScroll` 被父层消费、列表冻结、面板高度跟手增长；累计达到40dp松手动画补到展开态，否则回弹。展开态上滑不拦截，列表正常滚动；展开态内容到顶后继续下滑在 `onPostScroll` 消费，面板跟手下移，累计达到40dp松手直接关闭，不经过折叠态。把手沿用同一套判定。`expandedTopInset` 传入顶部导航栏实测高度，展开态上沿紧贴其下方；展开时内容槽改为填充并撤销外层 `verticalScroll`，避免与内层回复列表双滚动。`LocalSheetExpanded` 向内容暴露展开状态。默认 `expandable=false` 的其余面板保持原有滚动优先、拖动关闭与回弹阈值，行为不变。后续真机发现展开瞬间高度跳变与加载高度跳变，高度驱动收敛为单一 `panelExpand` 并新增 `animateContentHeight`，见[回复面板展开高度连续性](../bug-fix/2026-12-03-reply-sheet-expand-continuity.md)。
 
 ## Consequences
 
