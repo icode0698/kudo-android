@@ -37,6 +37,8 @@ internal val LocalSheetActions = staticCompositionLocalOf { false }
 internal val LocalSheetBackdrop = staticCompositionLocalOf<Backdrop?> { null }
 internal val LocalSheetInputBlocked = staticCompositionLocalOf { false }
 internal val LocalSheetExpanded = staticCompositionLocalOf { false }
+/** 折叠态上滑跟手展开时面板的增长量。内容区可用它只改变高度数值，不在手势中重建滚动容器。 */
+internal val LocalSheetExpandGrowth = staticCompositionLocalOf<Dp> { 0.dp }
 
 /** Same-window sheet: children scroll first; downward overflow moves the panel. */
 @Composable
@@ -234,8 +236,15 @@ internal fun CommunitySheet(
                 if (showTitle) Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 14.dp)) {
                     Text(title, Modifier.align(Alignment.Center), style = MaterialTheme.typography.titleMedium)
                 }
-                val sheetFilling = growing
-                CompositionLocalProvider(LocalSheetExpanded provides sheetFilling) {
+                // 只在展开动画真正完成后才切换内容区结构。若拖动第一帧就移除 verticalScroll、
+                // 把 weight 切成 fill 并让 LazyColumn 改 fillMaxHeight，会在手势进行中重建滚动
+                // 容器、打断嵌套滚动，导致内容区上滑只跟手一帧就回弹。拖动中的高度跟随改由
+                // LocalSheetExpandGrowth 传数值，保持 modifier 类型不变。
+                val sheetFilling = expanded
+                CompositionLocalProvider(
+                    LocalSheetExpanded provides sheetFilling,
+                    LocalSheetExpandGrowth provides with(density) { panelExpand.toDp() }
+                ) {
                     Column(Modifier.weight(1f, fill = sheetFilling)
                         .then(if (scrollContent && !sheetFilling) Modifier.verticalScroll(rememberScrollState()) else Modifier)
                         .padding(contentPadding), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
