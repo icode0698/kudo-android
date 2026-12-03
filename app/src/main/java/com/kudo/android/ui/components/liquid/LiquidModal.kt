@@ -79,6 +79,8 @@ internal fun LiquidModal(
     dismissEnabled: Boolean = true,
     maxDialogHeight: Dp = Dp.Infinity,
     maxDialogHeightFraction: Float = 1f,
+    expandable: Boolean = false,
+    expandedTopInset: Dp = Dp.Unspecified,
     transformOrigin: TransformOrigin = TransformOrigin.Center,
     initialScale: Float = 0.94f,
     content: @Composable ColumnScope.() -> Unit,
@@ -86,6 +88,7 @@ internal fun LiquidModal(
     if (actionSheet) {
         CommunitySheet(visibility, title, dismiss, showTitle = showTitle, showActions = showActions,
             scrollContent = scrollContent, dismissEnabled = dismissEnabled, containerColor = sheetBackground,
+            expandable = expandable, expandedTopInset = expandedTopInset,
             backdrop = backdrop, glass = mode, actions = actions, content = content)
         return
     }

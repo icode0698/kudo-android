@@ -48,6 +48,7 @@ fun TopicScreen(state: TopicState, glass: GlassMode, back: () -> Unit, retry: ()
     var reactionPostId by remember { mutableStateOf<Int?>(null) }
     val threadVisibility = remember { MutableTransitionState(false) }
     var threadRootId by rememberSaveable { mutableStateOf<Int?>(null) }
+    var headerInset by remember { mutableStateOf(Dp.Unspecified) }
     val solutionVisibility = remember { MutableTransitionState(false) }
     var solutionPostId by rememberSaveable { mutableStateOf<Int?>(null) }
     val boostVisibility = remember { MutableTransitionState(false) }
@@ -243,6 +244,7 @@ fun TopicScreen(state: TopicState, glass: GlassMode, back: () -> Unit, retry: ()
                 returnTopError?.let { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
             }) { padding ->
+                LaunchedEffect(padding.calculateTopPadding()) { headerInset = padding.calculateTopPadding() }
                 PostReadingViewport(110.dp, topInset = padding.calculateTopPadding()) { viewport ->
                 LazyColumn(state = listState, modifier = Modifier.fillMaxSize().testTag("topic-posts").then(viewport)
                     .quickScrollAccessory(tocEntries.isNotEmpty() && !showing && !state.loading && !state.jumping,
@@ -347,9 +349,13 @@ fun TopicScreen(state: TopicState, glass: GlassMode, back: () -> Unit, retry: ()
                 !state.loading && !state.jumping && !state.contextLoading && threadLoad?.loading != true && threadLoad?.error == null) { thread?.let { loadReplies(it.root, false) } }
         Box(Modifier.fillMaxSize().then(if (overlayShowing) Modifier.clearAndSetSemantics {} else Modifier)
             .focusProperties { onEnter = { if (overlayShowing) cancelFocusChange() } }.focusGroup()) {
-            LiquidModal(threadVisibility, "评论回复", true, modalBackdrop, glass, { threadVisibility.targetState = false }) {
+            LiquidModal(threadVisibility, "评论回复", true, modalBackdrop, glass, { threadVisibility.targetState = false },
+                expandable = true, expandedTopInset = headerInset) {
                 if (thread != null && detail != null) {
-                    LazyColumn(state = threadList, modifier = Modifier.fillMaxWidth().heightIn(max = 480.dp).testTag("thread-posts")) {
+                    val sheetExpanded = LocalSheetExpanded.current
+                    LazyColumn(state = threadList, modifier = Modifier.fillMaxWidth()
+                        .then(if (sheetExpanded) Modifier.fillMaxHeight() else Modifier.heightIn(max = 480.dp))
+                        .testTag("thread-posts")) {
                         itemsIndexed(thread.replies, key = { _, post -> post.id }) { index, post ->
                             if (index > 0) HorizontalDivider()
                             ThreadPreviewPost(post, threadEnabled, image, openLink, ::navigatePost,

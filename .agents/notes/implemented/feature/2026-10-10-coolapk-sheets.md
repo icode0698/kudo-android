@@ -31,6 +31,8 @@ SheetGestureUiTest 先在旧实现失败，无法找到设置面板拖动条，�
 
 新增限高参数后，默认比例的 SheetGestureUiTest 3项与 SettingsModalUiTest 7项在同一台 RMX2202 / Android13 上全部通过，覆盖滚动优先、拖动关闭、回弹、焦点、遮罩以及深色大字；日志 artifacts/update-panel-cap-device.txt。显式 Debug 版本0.2.3 / 2005构建通过，原签名覆盖安装保留数据；笔记门禁通过。
 
+新增可选 `expandable` / `expandedTopInset`，默认关闭，仅评论回复面板启用。折叠态时内容区上滑在 `onPreScroll` 被父层消费、列表冻结、面板高度跟手增长；累计达到40dp松手动画补到展开态，否则回弹。展开态上滑不拦截，列表正常滚动；展开态内容到顶后继续下滑在 `onPostScroll` 消费，面板跟手下移，累计达到40dp松手直接关闭，不经过折叠态。把手沿用同一套判定。`expandedTopInset` 传入顶部导航栏实测高度，展开态上沿紧贴其下方；展开时内容槽改为填充并撤销外层 `verticalScroll`，避免与内层回复列表双滚动。`LocalSheetExpanded` 向内容暴露展开状态。默认 `expandable=false` 的其余面板保持原有滚动优先、拖动关闭与回弹阈值，行为不变。
+
 ## Consequences
 
-同窗口面板显式处理滚动、键盘、焦点和遮罩，不能依赖系统 Dialog 自动处理。真机覆盖一台 Android 13 手机，短窗口与大字由测试约束覆盖，平板、折叠屏和其他系统版本仍需实际设备验收。
+同窗口面板显式处理滚动、键盘、焦点和遮罩，不能依赖系统 Dialog 自动处理。真机覆盖一台 Android 13 手机，短窗口与大字由测试约束覆盖，平板、折叠屏和其他系统版本仍需实际设备验收。跟手展开冻结列表是评论回复面板的刻意取舍：折叠态上滑只展开窗口、不滚动回复，展开后列表才可滚动；该取舍仅限 `expandable=true` 的面板。跟手高度与40dp阈值需真机确认手感，本地无 Android SDK，编译与视觉由 CI 和真机验收。
