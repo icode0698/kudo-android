@@ -31,6 +31,12 @@ Status: implemented
 4. 抬手后窗口先往下跳一点再继续动画：第 1 条的合成层补偿把 `translationY = limit - previous` 施加在**整块面板**（含背景与边框）上，若用户刚过 40dp 阈值就松手，差值可达数百 dp，面板底部被推出屏幕，spring 归零时就表现为"掉下去再飞回来"。改为拆出 `panelVisualExpand`：内容高度 `panelExpand` 仍在判定成功时一次性到终值（LazyColumn 只重测一次，保住补间流畅），面板 `heightIn` 改由 `panelVisualExpand` 用 spring 从当前值平滑追到终值。移除 `expandLayerOffset`、`graphicsLayer` 与 `onDragStarted` 的归零分支。面板长高时内容高度已是终值、底部对齐，超出面板顶部的部分由 `.clip(panelShape)` 裁切，视觉上变成"面板长高、内容从裁切区逐段露出"，不再有反向位移。回弹路径 `animatePanel` 让两个高度同步回收，避免内容与面板错位。
 5. 到顶后切换滚内容仍有延迟：第 3 条虽然放了行条件，但 `onPreScroll` 仍返回 `Offset(0, available.y)` 全量消费，而 `panelExpand` 被 `coerceIn` 截断在 `expandLimit()`，到顶那一帧的多余位移被吃掉，要等下一帧才透传。`dragExpand` 改为返回本次真正消费的上滑量（`panelExpand` 的增量），`onPreScroll` 返回 `Offset(0, -consumed)`，剩余位移当帧交给内容区；`dragExpand` 在 `panelExpand >= expandLimit()` 时立即置 `expanded=true` 并清零 `expandDrag`，父级下一帧不再拦截，fling 也直接透传。配套去掉内容区结构切换：`CommunitySheet` 的内容 Column 固定 `weight(1f, fill=false) + verticalScroll`，`TopicScreen` 的 LazyColumn 固定 `heightIn(max = 480.dp + expandGrowth)`，到顶不再切 `fillMaxHeight()`——否则手势中重建滚动容器会复现第一轮"上滑只跟手一帧就回弹"。进入动画未结束仍返回全量 delta（冻结内容区），保持第 2 条语义。
 
+**真机第四轮**：第 4 条解耦仍留下"跟手前 40dp 逐帧卡顿"与"弹入时上滑窗口重播"，根因是**跟手阶段仍在逐帧改布局高度**。改为面板高度定型 + 纯合成层跟手，第三、四条中逐帧改 `heightIn` / `panelVisualExpand` 的实现被本条取代：
+
+6. 跟手前 40dp 逐帧卡顿：`dragExpand` 每帧写 `panelExpand`，`panelTarget` 每帧改 `heightIn`，导致 Column/LazyColumn 每帧重新 measure、`drawBackdrop` 按新尺寸每帧重采样，`LocalSheetExpandGrowth` 每帧变又让 LazyColumn 每帧重组。改为**面板高度只有两个值**：折叠态按内容自适应（`panelMin=0, panelMax=collapsedHeight`），首次上滑时由 `onSizeChanged` 的实测折叠高度 `restPanelPx` 算出行程 `expandLimitPx = availableHeight - expandedInsetPx - restPanelPx`，置 `pinned=true` 后面板高度恒为 `expandedHeight`。展开行程 `panelExpand`（0→limit）只驱动 `graphicsLayer { translationY = expandLimitPx - panelExpand }`——合成层平移不改布局、不重采样 backdrop。面板 BottomCenter 对齐，上移行程等于顶部上移量、底部被推出屏幕由系统裁切；到顶 translationY=0 时底部导航区回到屏内。`LocalSheetExpandGrowth` 在定型时一次给到终值，LazyColumn 只重测一次。`animatePanel` 回弹也只补间合成层位移。
+7. 弹入时上滑窗口重播：根因是 `settleExpand()` 的三个调用点（`onPreFling`/`onPostFling`/把手 `onDragStopped`）缺少 `visibility.isIdle` 判断——进入动画 240ms 内上滑并抬手，fling 绕过 `dragExpand` 的保护提交展开，slideIn 重新取样表现为"从底部重新弹出"。在 `settleExpand()` 开头补 `if (!visibility.isIdle) { expandDrag = 0f; return }`，与 `dragExpand` 的保护对齐。
+8. 到顶切换延迟再收紧：判定从 `panelExpand >= expandLimitPx` 提前到 `>= expandLimitPx - 16.dp`，提前置 `expanded=true` 交还滚动权，剩余距离由 spring 在合成层补完，列表当帧即可滚动。
+
 ## Existing note audit
 
 检索 expandable、回复面板、高度、动画：[可展开底部面板](../feature/2026-10-10-coolapk-sheets.md)记录了手势契约，本篇收窄其高度驱动方式，保留 40dp 阈值与展开态直关语义；[楼中楼](../feature/2026-10-10-nested-replies.md)记录面板接线，本篇补充一个启用参数。无过时或完全重复的提案。
@@ -47,12 +53,13 @@ Status: implemented
 - 展开标记等动画结束才置位、仅靠 `onPreScroll` 放行上滑：第二轮时 `expanded=false` 的内容区仍是 480dp 上限，与展开态滚动范围不一致；第三轮让内容区始终用 `heightIn(max=480+expandGrowth)` 且 `expandGrowth` 到顶即终值，该差异已消除，`expanded` 提前置位不再有副作用。
 - 保留合成层补偿，只把 `translationY` 作用于内容区并把幅度限制在 48dp：背景依然瞬间跳到终值，内容下移后底部也会被面板裁切，两处跳感叠加，放弃。
 - 回弹也让内容高度一次归零、只让面板高度 spring 回收：面板缩回过程中内容先消失、露出大片空白，视觉突兀，放弃，改为两个高度同步 spring。
-- 继续逐帧改 `heightIn` 驱动面板、只换更缓的 spring：LazyColumn 每帧重测的成本不变，仍会卡顿；第三轮只让面板高度逐帧变化、内容高度一次到位，规避了重测源。
+- 继续逐帧改 `heightIn` 驱动面板、只换更缓的 spring：LazyColumn 每帧重测的成本不变，仍会卡顿；第四轮把面板高度定型为终值、整段行程改用合成层平移，彻底移除了重测源。
+- 折叠态也固定为 `expandedHeight` 并用 translationY 下推到底部对齐：折叠态内容不足时面板会露出大片空白背景，破坏贴底自适应语义，放弃；只在首次上滑时定型，此前保持折叠态自适应。
 
 ## Consequences
 
-`animateContentHeight` 默认关闭，只有回复面板受影响；所有其他 `CommunitySheet` 的高度与手势行为不变。展开终点仍严格等于 `expandedHeight`（`expandStart + (availableHeight - expandedInsetPx - expandStart)`），首尾连续。`LocalSheetExpanded` 不再驱动任何结构切换（内容区 modifier 类型恒定），仅作为语义标记保留。本机没有 JDK 17 与 Android SDK，未执行编译与真机回归；`git diff --check` 通过，编译由 CI、手感由真机确认。
+`animateContentHeight` 默认关闭，只有回复面板受影响；所有其他 `CommunitySheet` 的高度与手势行为不变（`expandable=false` 时 `pinned` 恒 false、translationY 恒 0）。展开终点 translationY=0，面板高度恒 `expandedHeight` = `maxHeight - expandedTopInset`，首尾连续。`LocalSheetExpanded` 已移除（无消费方），`LocalSheetExpandGrowth` 保留但只在定型时赋值一次。折叠态底部横条是 `Spacer(Modifier.navigationBarsPadding())` 的手势条避让区——面板背景延伸到底、该段无内容，系统手势指示条绘制在最上层，属于有意设计，不是渲染错误，未改动。本机没有 JDK 17 与 Android SDK，未执行编译与真机回归；`git diff --check` 通过，编译由 CI、手感由真机确认。
 
 ## Testing
 
-待执行：折叠态在把手和内容区两处上滑都能连续跟手展开、内容区上滑不再只动一帧就回弹、按住在屏幕上不回退、松手未达阈值回弹、展开态列表到顶下滑直关、回复加载前后高度有过渡；弹出动画期间上滑不重播；**第三轮重点**：刚过 40dp 即松手时窗口不先下跳而是直接平滑长高、上滑到顶的补间全程无逐帧顿挫、到顶后手指不离屏无延迟即可滚动内容（含 fling 惯性）、把手在展开补间中途介入后面板不掉高度、内容区终值高度下底部无空白；`SheetGestureUiTest` 与 `NestedReplyUiTest` 回归。
+待执行：折叠态在把手和内容区两处上滑都能连续跟手展开、按住在屏幕上不回退、松手未达阈值回弹、展开态列表到顶下滑直关、回复加载前后高度有过渡；**第四轮重点**：弹入动画 240ms 内上滑抬手不重播弹出、跟手前 40dp 无逐帧顿挫（布局尺寸与 backdrop 采样源不变）、到顶前 16dp 即交还滚动权且手指不离屏可立即滚内容（含 fling 惯性）、把手在展开补间中途介入后行程不丢、展开到顶时面板底部导航区回到屏内、三种材质下合成层平移的折射位置正确；`SheetGestureUiTest` 与 `NestedReplyUiTest` 回归。
