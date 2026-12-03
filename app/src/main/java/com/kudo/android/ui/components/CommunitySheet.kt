@@ -213,7 +213,14 @@ internal fun CommunitySheet(
                 Box(Modifier.fillMaxWidth().height(32.dp).testTag("sheet-drag-handle")
                     .draggable(rememberDraggableState { delta ->
                         if (expandable && !expanded && offset <= 0f && delta < 0f) dragExpand(-delta)
-                        else { if (expanded && delta > 0f) downDrag += delta; drag(delta) }
+                        else {
+                            // 与内容区 onPreScroll 对称：展开态一旦上滑，作废之前攒的下滑累计量
+                            if (expanded) {
+                                if (delta > 0f) downDrag += delta
+                                else if (delta < 0f) downDrag = 0f
+                            }
+                            drag(delta)
+                        }
                     }, Orientation.Vertical, enabled = dismissEnabled,
                         onDragStarted = { settling?.cancel(); expandJob?.cancel(); expandJob = null },
                         onDragStopped = { velocity ->

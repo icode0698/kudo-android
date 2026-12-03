@@ -12,7 +12,7 @@ Status: implemented
 
 展开过程中 `panelMin` 与 `panelMax` 都等于 `panelTarget`，内容区的 `fill` 只由同一个 `growing` 标志驱动，内容无法再把面板撑到 `collapsedHeight`——这是原来「跳到导航栏下方」的直接原因。折叠态保持 `heightIn(max = collapsedHeight)` 与内容自适应。
 
-`expandStart` 只在完全折叠态起手时记录：动画中途再次上滑时 `expandDrag` 已被 settle 清零，若重取动画中间高度作起点会产生突增。把手在动画中途被抓住时，`onDragStopped` 对未提交的 `panelExpand` 补一条回零动画，避免停在中间高度。展开态上滑时清掉 `downDrag`，且 `onPostScroll` 只累计被面板真正消费的下滑量，避免方向反转后误判为下滑关闭。
+`expandStart` 只在完全折叠态起手时记录：动画中途再次上滑时 `expandDrag` 已被 settle 清零，若重取动画中间高度作起点会产生突增。把手在动画中途被抓住时，`onDragStopped` 对未提交的 `panelExpand` 补一条回零动画，避免停在中间高度。展开态上滑时清掉 `downDrag`——内容区走 `onPreScroll`、把手走 `draggable` 的 delta 回调，两条路径对称；`onPostScroll` 只累计被面板真正消费的下滑量，避免方向反转后误判为下滑关闭。注意这是「方向反转即作废」，不是净位移抵消：下滑 50dp 后哪怕只上滑 1dp，`downDrag` 也归零，抬手不会关闭。
 
 新增 `animateContentHeight`（默认关闭，仅[楼中楼回复面板](../feature/2026-10-10-nested-replies.md)开启），折叠静止态对面板启用 `Modifier.animateContentSize`，评论加载导致的高度变化有过渡；`growing` 时禁用，保证跟手零延迟。`LiquidModal` 透传该参数，其余面板行为不变。
 
