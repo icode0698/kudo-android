@@ -170,12 +170,17 @@ private class GalleryWindow(val view: View, val controller: WindowInsetsControll
     private val statusVisible = insets?.isVisible(WindowInsetsCompat.Type.statusBars()) != false
     private val navigationVisible = insets?.isVisible(WindowInsetsCompat.Type.navigationBars()) != false
     private val behavior = controller.systemBarsBehavior
+    private val lightStatusIcons = controller.isAppearanceLightStatusBars
     fun hide() {
+        // 状态栏保持可见：隐藏再恢复会改变 statusBarsPadding 与列表 contentPadding.top，
+        // 使关闭归位的一次性目标帧取到偏上的中间位置并在结束时跳变。
         controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        controller.hide(WindowInsetsCompat.Type.systemBars())
+        controller.isAppearanceLightStatusBars = false // 查看器是黑底，状态栏图标改用浅色
+        controller.hide(WindowInsetsCompat.Type.navigationBars())
     }
     fun restore() {
         controller.systemBarsBehavior = behavior
+        controller.isAppearanceLightStatusBars = lightStatusIcons
         if (statusVisible) controller.show(WindowInsetsCompat.Type.statusBars())
         if (navigationVisible) controller.show(WindowInsetsCompat.Type.navigationBars())
     }
