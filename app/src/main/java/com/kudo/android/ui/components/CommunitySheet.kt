@@ -73,8 +73,6 @@ internal fun CommunitySheet(
     var restPanelPx by remember { mutableFloatStateOf(0f) }
     var pinned by remember { mutableStateOf(false) }
     val gestureThreshold = with(density) { 40.dp.toPx() }
-    // 到顶前 16dp 就交还滚动权：面板只用合成层补完剩余距离，列表当帧即可滚动。
-    val earlyCommitPx = with(density) { 16.dp.toPx() }
     val expandedInsetPx = with(density) { if (expandedTopInset == Dp.Unspecified) 0f else expandedTopInset.toPx() }
     fun expandLimitPx(): Float = (availableHeight - expandedInsetPx - restPanelPx).coerceAtLeast(0f)
     val currentDismiss by rememberUpdatedState(dismiss)
@@ -108,17 +106,11 @@ internal fun CommunitySheet(
         val limit = expandLimitPx()
         val before = panelExpand
         panelExpand = (panelExpand + delta).coerceIn(0f, limit)
-        if (limit > 0f && panelExpand >= limit - earlyCommitPx) {
-            // 到顶前就把滚动权交还内容区，剩余距离由 spring 补完，消除切换延迟。
+        if (limit > 0f && panelExpand >= limit) {
+            // 到顶当帧就交还滚动权：本帧只消费到顶所需的上滑量，剩余由 onPreScroll 透传内容区。
+            // 不再提前置位 + spring 补完，避免列表开始滚动后面板仍自行上移造成停顿感。
             expanded = true
             expandDrag = 0f
-            val from = panelExpand
-            expandJob = scope.launch {
-                Animatable(0f).animateTo(1f, spring(stiffness = Spring.StiffnessMediumLow)) {
-                    panelExpand = (from + (limit - from) * value).coerceAtMost(limit)
-                }
-                expandJob = null
-            }
         }
         return panelExpand - before
     }
