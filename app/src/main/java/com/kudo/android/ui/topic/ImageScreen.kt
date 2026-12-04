@@ -106,7 +106,7 @@ internal fun ImageScreen(gallery: ImageGalleryState, session: GallerySession, op
             gallery.dismiss(if (session.images === images) pager.currentPage else session.index, prepare = {
                 snapshotFlow { entering }.first { !it }
                 pager.stopScroll()
-                window?.restoreAndAwaitLayout()
+                window?.restoreAndAwaitLayout { origin }
             }) { anchor ->
                 val destination = anchor?.snapshot()?.imageFrame(origin, transform.ratio)
                 progress.snapTo(0f)
@@ -170,6 +170,13 @@ private class GalleryWindow(val view: View, val controller: WindowInsetsControll
     private val statusVisible = insets?.isVisible(WindowInsetsCompat.Type.statusBars()) != false
     private val navigationVisible = insets?.isVisible(WindowInsetsCompat.Type.navigationBars()) != false
     private val behavior = controller.systemBarsBehavior
+    // 隐藏前的系统栏占位。恢复时 insets 从 0 回到该值是异步的，仅等 isVisible 会取到未稳定的布局。
+    private val initialStatusTop = insets?.getInsets(WindowInsetsCompat.Type.statusBars())?.top ?: 0
+    private val initialNavigationBottom = insets?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0
+    private fun insetsPosition(current: WindowInsetsCompat?): Pair<Int, Int> = Pair(
+        current?.getInsets(WindowInsetsCompat.Type.statusBars())?.top ?: 0,
+        current?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0,
+    )
     fun hide() {
         controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         controller.hide(WindowInsetsCompat.Type.systemBars())
@@ -179,15 +186,27 @@ private class GalleryWindow(val view: View, val controller: WindowInsetsControll
         if (statusVisible) controller.show(WindowInsetsCompat.Type.statusBars())
         if (navigationVisible) controller.show(WindowInsetsCompat.Type.navigationBars())
     }
-    suspend fun restoreAndAwaitLayout() {
+    /** 等到系统栏 insets 回到隐藏前的值、且窗口原点连续两帧不变，再让调用方取归位终点。 */
+    suspend fun restoreAndAwaitLayout(origin: () -> Offset) {
         restore()
         withTimeoutOrNull(400) {
+            var lastInsets = insetsPosition(insets)
+            var lastOrigin = origin()
+            var stableFrames = 0
             do {
                 withFrameNanos { }
                 val current = ViewCompat.getRootWindowInsets(view)
-                val ready = (!statusVisible || current?.isVisible(WindowInsetsCompat.Type.statusBars()) == true) &&
+                val position = insetsPosition(current)
+                val currentOrigin = origin()
+                val barsVisible = (!statusVisible || current?.isVisible(WindowInsetsCompat.Type.statusBars()) == true) &&
                     (!navigationVisible || current?.isVisible(WindowInsetsCompat.Type.navigationBars()) == true)
-            } while (!ready)
+                val insetsRestored = (!statusVisible || position.first == initialStatusTop) &&
+                    (!navigationVisible || position.second == initialNavigationBottom)
+                stableFrames = if (barsVisible && insetsRestored && position == lastInsets && currentOrigin == lastOrigin)
+                    stableFrames + 1 else 0
+                lastInsets = position
+                lastOrigin = currentOrigin
+            } while (stableFrames < 2)
             withFrameNanos { }
         }
     }
