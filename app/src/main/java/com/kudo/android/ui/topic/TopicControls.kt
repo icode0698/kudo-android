@@ -103,10 +103,11 @@ internal fun TopicTopBar(
 @Composable
 internal fun TopicReactionButton(
     post: Post?, enabled: Boolean, choose: (() -> Unit)?, click: () -> Unit,
-    modifier: Modifier = Modifier, bottom: Boolean = false,
+    modifier: Modifier = Modifier, bottom: Boolean = false, visuallyEnabled: Boolean = enabled,
 ) {
     val reaction = post?.activeReaction
-    val inactiveColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .75f * if (enabled) 1f else .38f)
+    // 亮度只跟随业务态；弹窗期间的交互禁用不应再把图标压暗一档。
+    val inactiveColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .75f * if (visuallyEnabled) 1f else .38f)
     val label = if (bottom) {
         if (reaction != null && reaction != "heart") "取消主帖回应" else "赞主帖"
     } else "回应此楼层"
@@ -142,9 +143,10 @@ internal fun TopicBottomBar(
     floorEditing: Boolean = false, floorRaw: String = currentFloor.toString(),
     floorChange: (String) -> Unit = {}, floorHighest: Int = 1,
     floorJumping: Boolean = false, floorError: String? = null, floorConfirm: (Int) -> Unit = {},
-    floorClose: () -> Unit = {},
+    floorClose: () -> Unit = {}, visuallyEnabled: Boolean = enabled,
 ) {
     val detail = state.detail ?: return
+    val iconAlpha = .75f * if (visuallyEnabled) 1f else .38f
     val first = detail.originalPost
     val actions = LocalTopicActions.current
     val ownFirst = first?.let { state.viewerId != null && it.author.id == state.viewerId } == true
@@ -218,17 +220,17 @@ internal fun TopicBottomBar(
                 modifier = Modifier.testTag("topic-actions")) {
                 TopicReactionButton(first, available && (state.viewerId == null || first?.canReact == true),
                     choose = if (first?.reactionsAvailable == true && detail.validReactions.isNotEmpty()) ({ choose(first) }) else null,
-                    click = { first?.let(like) }, bottom = true)
+                    click = { first?.let(like) }, bottom = true, visuallyEnabled = visuallyEnabled)
                 if (ownFirst) {
                     IconButton(onClick = { first?.let { actions.edit(detail.id, it) } },
                         enabled = available && first?.editableBy(state.viewerId) == true, modifier = Modifier.testTag("topic-edit")) {
                         Icon(Icons.Rounded.Edit, "编辑主帖", Modifier.size(19.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .75f * LocalContentColor.current.alpha))
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = iconAlpha))
                     }
                 } else {
                     IconButton(onClick = { first?.let(boost) }, enabled = available && (state.viewerId == null || first?.canBoost == true)) {
                         Icon(CategoryIcons.get("rocket"), "Boost 主帖", Modifier.size(19.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .75f * LocalContentColor.current.alpha))
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = iconAlpha))
                     }
                 }
             }
