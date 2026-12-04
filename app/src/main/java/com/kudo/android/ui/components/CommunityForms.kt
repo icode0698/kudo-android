@@ -99,12 +99,13 @@ internal fun CommunityCheckbox(checked: Boolean, change: (Boolean) -> Unit, enab
 }
 
 @Composable
-internal fun CommunitySwitch(checked: Boolean, change: (Boolean) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+internal fun CommunitySwitch(checked: Boolean, change: (Boolean) -> Unit, modifier: Modifier = Modifier,
+    enabled: Boolean = true, visuallyEnabled: Boolean = enabled) {
     val progress by animateFloatAsState(if (checked) 1f else 0f, tween(200), label = "switch-progress")
     val neutral = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.15f)
     Box(modifier.size(48.dp).toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = change), contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(42.dp, 26.dp)) {
-            val opacity = if (enabled) 1f else .4f
+            val opacity = if (visuallyEnabled) 1f else .4f
             drawRoundRect(lerp(neutral, LogoYellow, progress).copy(alpha = lerp(neutral, LogoYellow, progress).alpha * opacity),
                 cornerRadius = CornerRadius(13.dp.toPx()))
             drawCircle(Color.White.copy(alpha = opacity), radius = (7.dp + 4.dp * progress).toPx(),
