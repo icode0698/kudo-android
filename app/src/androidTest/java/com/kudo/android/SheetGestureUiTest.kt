@@ -89,6 +89,42 @@ class SheetGestureUiTest {
         assertTrue(sheet.fetchSemanticsNode().boundsInRoot.top < initialTop - 10f)
     }
 
+    @Test fun expandableSheetStopsMovingAtTopWhileListKeepsScrolling() {
+        val visibility = MutableTransitionState(true)
+        var listState: LazyListState? = null
+        compose.setContent { KudoTheme(DisplaySettings()) {
+            CommunitySheet(visibility, "长回复", { visibility.targetState = false },
+                expandable = true, expandedTopInset = 64.dp, animateContentHeight = true) {
+                val state = rememberLazyListState()
+                listState = state
+                LazyColumn(state = state, modifier = Modifier.fillMaxWidth().heightIn(max = 480.dp).testTag("expand-list")) {
+                    items(80) { Text("回复 $it", Modifier.fillMaxWidth().height(48.dp)) }
+                }
+            }
+        } }
+        val sheet = compose.onNodeWithTag("liquid-action-sheet")
+        val state = listState!!
+        // 第一段手势上滑到顶；抬手后 fullyExpanded 直接 return，面板停在顶部不再有后台补间。
+        compose.onNodeWithTag("expand-list").performTouchInput {
+            down(center)
+            repeat(20) { moveBy(Offset(0f, -80f)); advanceEventTime(16) }
+            up()
+        }
+        compose.waitForIdle()
+        val topAtReach = sheet.fetchSemanticsNode().boundsInRoot.top
+        val scrollAtReach = state.firstVisibleItemIndex * 1000 + state.firstVisibleItemScrollOffset
+        // 第二段手势继续上滑：面板 top 必须保持不动，列表偏移必须继续增长。
+        // 这验证了展开行程与关闭行程共用同一个 layout-phase 位移后，到顶交接不再有空档帧。
+        compose.onNodeWithTag("expand-list").performTouchInput {
+            down(center)
+            repeat(6) { moveBy(Offset(0f, -80f)); advanceEventTime(16) }
+            up()
+        }
+        compose.waitForIdle()
+        assertEquals(topAtReach, sheet.fetchSemanticsNode().boundsInRoot.top, 2f)
+        assertTrue(state.firstVisibleItemIndex * 1000 + state.firstVisibleItemScrollOffset > scrollAtReach)
+    }
+
     @Test fun shortWindowKeepsCancelReachableAndBusySheetCannotBeDismissed() {
         val visibility = MutableTransitionState(true)
         var busy by mutableStateOf(true)

@@ -15,7 +15,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.*
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.*
 import androidx.compose.ui.input.pointer.pointerInput
@@ -222,9 +221,14 @@ internal fun CommunitySheet(
                 .animateEnterExit(
                     enter = slideInVertically(tween(240)) { if (expandable) with(density) { maxHeight.toPx().roundToInt() } else it },
                     exit = slideOutVertically(tween(180)) { if (expandable) with(density) { maxHeight.toPx().roundToInt() } else it })
-                .offset { IntOffset(0, offset.roundToInt()) }
-                // 展开行程只改合成层位移：面板高度、采样源、内容布局在整段手势中都不变。
-                .graphicsLayer { translationY = if (expandable && pinned) (expandLimitPx() - panelExpand).coerceAtLeast(0f) else 0f }
+                // 展开行程与关闭/归位行程统一在 layout phase 提交位移：
+                // graphicsLayer 在 draw phase 生效，而列表 item 在 layout phase measure，
+                // 到顶交接帧会出现「面板先到顶、列表晚一帧才动」的可见延迟；合并为同一个
+                // .offset 后两者同帧呈现，且 placement 不重新 measure 子树、不改 backdrop 采样源。
+                .offset {
+                    val lift = if (expandable && pinned) (expandLimitPx() - panelExpand).coerceAtLeast(0f) else 0f
+                    IntOffset(0, (offset + lift).roundToInt())
+                }
                 .onSizeChanged { size ->
                     panelHeight = size.height.toFloat().coerceAtLeast(1f)
                     // 折叠态实测高度用于计算展开行程；一旦定型就不再跟随尺寸变化。
