@@ -2,6 +2,10 @@ package com.kudo.android
 
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -55,6 +59,34 @@ class SheetGestureUiTest {
         compose.onNodeWithText("条目 0").assertIsNotDisplayed().performScrollTo()
         compose.onNode(hasScrollAction()).performTouchInput { swipe(center, center + Offset(0f, 600f), 600) }
         sheet.assertDoesNotExist()
+    }
+
+    @Test fun expandableSheetHandsOffListScrollWithinSameGesture() {
+        val visibility = MutableTransitionState(true)
+        var listState: LazyListState? = null
+        compose.setContent { KudoTheme(DisplaySettings()) {
+            CommunitySheet(visibility, "长回复", { visibility.targetState = false },
+                expandable = true, expandedTopInset = 64.dp, animateContentHeight = true) {
+                val state = rememberLazyListState()
+                listState = state
+                LazyColumn(state = state, modifier = Modifier.fillMaxWidth().heightIn(max = 480.dp).testTag("expand-list")) {
+                    items(80) { Text("回复 $it", Modifier.fillMaxWidth().height(48.dp)) }
+                }
+            }
+        } }
+        val sheet = compose.onNodeWithTag("liquid-action-sheet")
+        val initialTop = sheet.fetchSemanticsNode().boundsInRoot.top
+        compose.onNodeWithTag("expand-list").performTouchInput {
+            down(center)
+            repeat(20) { moveBy(Offset(0f, -80f)); advanceEventTime(16) }
+            // 到顶后继续上滑：列表必须在同一手势内接续滚动，面板不再位移
+            repeat(4) { moveBy(Offset(0f, -80f)); advanceEventTime(16) }
+            up()
+        }
+        compose.waitForIdle()
+        val state = listState!!
+        assertTrue(state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > 0)
+        assertTrue(sheet.fetchSemanticsNode().boundsInRoot.top < initialTop - 10f)
     }
 
     @Test fun shortWindowKeepsCancelReachableAndBusySheetCannotBeDismissed() {

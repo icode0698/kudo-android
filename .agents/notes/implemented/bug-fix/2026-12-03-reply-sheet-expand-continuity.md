@@ -42,6 +42,10 @@ Status: implemented
 
 10. 首次到顶后列表切换停顿：删掉 `earlyCommitPx` 与 spring 补完，到顶判定收回到 `panelExpand >= expandLimitPx()`。到顶帧 `panelExpand` 被 `coerceIn(0f, limit)` 截断，`dragExpand` 返回的消费量小于本帧 delta，`onPreScroll` 把剩余位移当帧透传内容区；同帧置 `expanded=true` 让父级下一帧起零消费，`translationY` 立即归零、面板不再有后台位移。这与「下滑后归位」路径（`drag()` 因 `offset` 归零被 `coerceIn` 截断、剩余当帧透传）完全同构。抬手展开仍走 `settleExpand() → animatePanel()` 的 spring，未达阈值回弹也仍走 `animatePanel`，这两条路径的手感不变。
 
+**真机第七轮**：第 10 条让余量当帧透传后，首次上滑到顶的「些许延迟」仍未消除，而「到顶→下滑→归位→继续上滑」始终无延迟。两条路径的钳位数学原本就相同，差别只在交接帧的附带写入：旧 `dragExpand` 在 `panelExpand` 截断到 `expandLimitPx()` 的同一帧还写 `expanded=true`、`expandDrag=0f`、取消 `expandJob`，而 `drag()` 归零路径只写 `offset` 一个浮点。第 8 条的 spring 补完已由第 10 条删除，但交接帧的消费者身份切换仍在。
+
+11. 首次上滑与归位路径统一为同一状态机：删除 `expanded`、`expandDrag` 两个状态，改为从行程派生的 `fullyExpanded() = pinned && panelExpand >= expandLimitPx()`。`dragExpand` 收敛为单浮点钳位（进入动画期间冻结内容区且零写入），交接帧只写 `panelExpand`，不再翻标志、不再清手势累计、不再起 spring。`onPreScroll` 的展开条件去掉 `!expanded`，到顶后由 `panelExpand < expandLimitPx()` 自然失效，下一帧直接返回 `Offset.Zero`，与 `offset` 归零后的路径完全同构。抬手阈值改为 `panelExpand - expandStart >= 40dp`，`expandStart` 只在首帧记录一次；`settleExpand` 在行程已满时直接返回，让 fling 原样透传内容区。`fullyExpanded()` 与「到顶」分离，保证面板被拖离顶部时仍按展开态累计 `downDrag`、保留 40dp 下滑关闭语义。`growing` 简化为 `expandable && pinned`；`graphicsLayer`、`LocalSheetExpandGrowth`、`weight(fill)`、`animateContentHeight` 全部不动，保住第四至六轮的防卡顿成果。
+
 ## Existing note audit
 
 检索 expandable、回复面板、高度、动画：[可展开底部面板](../feature/2026-10-10-coolapk-sheets.md)记录了手势契约，本篇收窄其高度驱动方式，保留 40dp 阈值与展开态直关语义；[楼中楼](../feature/2026-10-10-nested-replies.md)记录面板接线，本篇补充一个启用参数。无过时或完全重复的提案。
@@ -65,8 +69,8 @@ Status: implemented
 
 ## Consequences
 
-`animateContentHeight` 默认关闭，只有回复面板受影响；所有其他 `CommunitySheet` 的高度与手势行为不变（`expandable=false` 时 `pinned` 恒 false、translationY 恒 0、内容 Column `fill=false`）。展开终点 translationY=0，面板高度恒 `expandedHeight` = `maxHeight - expandedTopInset`，首尾连续。展开态内容 Column 填满面板剩余空间（`fill = expandable && pinned`），回复少时底部提示仍在列表末尾而非沉底。`LocalSheetExpanded` 已移除（无消费方），`LocalSheetExpandGrowth` 保留但只在定型时赋值一次。折叠态底部横条是 `Spacer(Modifier.navigationBarsPadding())` 的手势条避让区——面板背景延伸到底、该段无内容，系统手势指示条绘制在最上层，属于有意设计，不是渲染错误，未改动。`earlyCommitPx` 与到顶 spring 补完已移除，`expandJob` 只服务于抬手展开（`settleExpand`）、未达阈值回弹（把手 `onDragStopped`）和偏移回弹（`settle`）；连续手势全程面板位移完全跟手，不再有后台补间。本机没有 JDK 17 与 Android SDK，未执行编译与真机回归；`git diff --check` 通过，编译由 CI、手感由真机确认。
+`animateContentHeight` 默认关闭，只有回复面板受影响；所有其他 `CommunitySheet` 的高度与手势行为不变（`expandable=false` 时 `pinned` 恒 false、translationY 恒 0、内容 Column `fill=false`）。展开终点 translationY=0，面板高度恒 `expandedHeight` = `maxHeight - expandedTopInset`，首尾连续。展开态内容 Column 填满面板剩余空间（`fill = expandable && pinned`），回复少时底部提示仍在列表末尾而非沉底。`LocalSheetExpanded` 已移除（无消费方），`LocalSheetExpandGrowth` 保留但只在定型时赋值一次。折叠态底部横条是 `Spacer(Modifier.navigationBarsPadding())` 的手势条避让区——面板背景延伸到底、该段无内容，系统手势指示条绘制在最上层，属于有意设计，不是渲染错误，未改动。`earlyCommitPx` 与到顶 spring 补完已移除，`expanded`/`expandDrag` 也已移除，`expandJob` 只服务于抬手展开（`settleExpand`）、未达阈值回弹（把手 `onDragStopped`）和偏移回弹（`settle`）；连续手势全程面板位移完全跟手，不再有后台补间。本机没有 JDK 17 与 Android SDK，未执行编译与真机回归；`git diff --check` 通过，编译由 CI、手感由真机确认。
 
 ## Testing
 
-待执行：折叠态在把手和内容区两处上滑都能连续跟手展开、按住在屏幕上不回退、松手未达阈值回弹、展开态列表到顶下滑直关、回复加载前后高度有过渡；**第四轮重点**：弹入动画 240ms 内上滑抬手不重播弹出、跟手前 40dp 无逐帧顿挫（布局尺寸与 backdrop 采样源不变）、到顶当帧即交还滚动权且手指不离屏可立即滚内容（含 fling 惯性）、把手在展开补间中途介入后行程不丢、展开到顶时面板底部导航区回到屏内、三种材质下合成层平移的折射位置正确；**第五轮重点**：回复很少时展开到顶、在列表下方空白区下滑可跟手下移并在 40dp 后关闭，"已显示全部回复"提示仍在最后一条回复之后、不跳到底部、展开瞬间无感知跳动；回复多时行为不变；`SheetGestureUiTest` 与 `NestedReplyUiTest` 回归。**第六轮重点**：连续上滑首次到顶后列表立即滚动、面板到顶后无自行补完位移、与「到顶→下滑→归位→继续上滑」两条路径体感一致、抬手展开（≥40dp）的 spring 补间与未达阈值回弹不受影响。`SheetGestureUiTest` 目前没有 `expandable=true` 的到顶滚动用例，该延迟无自动化覆盖。
+待执行：折叠态在把手和内容区两处上滑都能连续跟手展开、按住在屏幕上不回退、松手未达阈值回弹、展开态列表到顶下滑直关、回复加载前后高度有过渡；**第四轮重点**：弹入动画 240ms 内上滑抬手不重播弹出、跟手前 40dp 无逐帧顿挫（布局尺寸与 backdrop 采样源不变）、到顶当帧即交还滚动权且手指不离屏可立即滚内容（含 fling 惯性）、把手在展开补间中途介入后行程不丢、展开到顶时面板底部导航区回到屏内、三种材质下合成层平移的折射位置正确；**第五轮重点**：回复很少时展开到顶、在列表下方空白区下滑可跟手下移并在 40dp 后关闭，"已显示全部回复"提示仍在最后一条回复之后、不跳到底部、展开瞬间无感知跳动；回复多时行为不变；`SheetGestureUiTest` 与 `NestedReplyUiTest` 回归。**第六轮重点**：连续上滑首次到顶后列表立即滚动、面板到顶后无自行补完位移、与「到顶→下滑→归位→继续上滑」两条路径体感一致、抬手展开（≥40dp）的 spring 补间与未达阈值回弹不受影响。**第七轮重点**：首次到顶与归位到顶两条路径的交接帧行为一致、面板到顶后不再有任何后台位移、展开态下滑关闭仍按 40dp 判定。`SheetGestureUiTest` 已新增 `expandableSheetHandsOffListScrollWithinSameGesture`，一次连续手势内上滑到顶后继续上滑，断言列表滚动偏移增长且面板停止位移。
