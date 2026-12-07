@@ -102,11 +102,10 @@ internal fun CommunitySheet(
         if (!visibility.isIdle) return delta
         expandJob?.cancel()
         expandJob = null
-        // 首次上滑定型面板高度与内容高度：之后整段手势只改合成层位移，布局/采样源全程不变。
-        if (!pinned && restPanelPx > 0f) {
-            pinned = true
-            expandStart = panelExpand
-        }
+        // 几何定型已提前到进入动画结束后的 LaunchedEffect（见下方），首次上滑与
+        // 「下滑归位后再上滑」从此共用同一条已定型的布局路径。这里只做防御：
+        // 极早期尚未定型时冻结内容区，不写入任何几何量。
+        if (!pinned) return delta
         val limit = expandLimitPx()
         val before = panelExpand
         panelExpand = (panelExpand + delta).coerceIn(0f, limit)
@@ -192,6 +191,18 @@ internal fun CommunitySheet(
             settling?.cancel(); expandJob?.cancel()
             offset = 0f; panelExpand = 0f; expandStart = 0f
             downDrag = 0f; restPanelPx = 0f; pinned = false
+        }
+    }
+    // 几何定型从「首次上滑第一帧」提前到「进入动画结束后的首个静止帧」：
+    // pinned 置位后，面板高度恒 expandedHeight、内容 Column fill=true、LazyColumn
+    // 高度上限一次给到终值。这样首次上滑与「到顶→下滑→归位→再上滑」面对的是同一套
+    // 已定型的布局，交接帧不再伴随 heightIn 重测 —— 这是此前八轮都没碰过的结构差异。
+    // 折叠视觉不变：面板高度变 expandedHeight 的同时 .offset 补上 expandLimit，
+    // 顶部仍停在 maxHeight - restPanelPx，用户看到的折叠位置逐像素一致。
+    LaunchedEffect(expandable, visibility.isIdle, visibility.targetState, restPanelPx) {
+        if (expandable && visibility.isIdle && visibility.targetState && restPanelPx > 0f && !pinned) {
+            expandStart = 0f
+            pinned = true
         }
     }
     AnimatedVisibility(visibility, modifier.fillMaxSize(), enter = fadeIn(tween(180)), exit = fadeOut(tween(160))) {

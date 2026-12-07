@@ -17,6 +17,7 @@ import com.kudo.android.data.*
 import com.kudo.android.ui.account.SettingsScreen
 import com.kudo.android.ui.components.CommunityButton
 import com.kudo.android.ui.components.CommunitySheet
+import com.kudo.android.ui.components.LocalSheetExpandGrowth
 import com.kudo.android.ui.theme.KudoTheme
 import org.junit.Assert.*
 import org.junit.Rule
@@ -123,6 +124,41 @@ class SheetGestureUiTest {
         compose.waitForIdle()
         assertEquals(topAtReach, sheet.fetchSemanticsNode().boundsInRoot.top, 2f)
         assertTrue(state.firstVisibleItemIndex * 1000 + state.firstVisibleItemScrollOffset > scrollAtReach)
+    }
+
+    @Test fun expandableSheetPinsGeometryWhileIdleBeforeFirstGesture() {
+        val visibility = MutableTransitionState(true)
+        var growth = 0.dp
+        var listTopPx = 0f
+        compose.setContent { KudoTheme(DisplaySettings()) {
+            CommunitySheet(visibility, "长回复", { visibility.targetState = false },
+                expandable = true, expandedTopInset = 64.dp, animateContentHeight = true) {
+                growth = LocalSheetExpandGrowth.current
+                val state = rememberLazyListState()
+                LazyColumn(state = state, modifier = Modifier.fillMaxWidth().heightIn(max = 480.dp).testTag("expand-list")) {
+                    items(80) { Text("回复 $it", Modifier.fillMaxWidth().height(48.dp)) }
+                }
+            }
+        } }
+        val sheet = compose.onNodeWithTag("liquid-action-sheet")
+        // 关键回归点：首次手势之前、进入动画结束后，几何就必须已定型。
+        // LocalSheetExpandGrowth 一次给到终值（>0），说明 pinned 在进入动画结束时
+        // 已置位，而不是拖到首次上滑第一帧才触发 —— 后者正是首次到顶停顿的结构根因。
+        compose.waitForIdle()
+        compose.runOnIdle { assertTrue("geometry should pin while idle, growth=$growth", growth > 0.dp) }
+        listTopPx = sheet.fetchSemanticsNode().boundsInRoot.top
+        // 定型只改布局尺寸、不改变折叠视觉位置，面板仍停在原处。
+        compose.waitForIdle()
+        assertEquals(listTopPx, sheet.fetchSemanticsNode().boundsInRoot.top, 2f)
+        // 定型后首次上滑：到顶当帧列表必须接续滚动，无停顿。
+        compose.onNodeWithTag("expand-list").performTouchInput {
+            down(center)
+            repeat(20) { moveBy(Offset(0f, -80f)); advanceEventTime(16) }
+            repeat(4) { moveBy(Offset(0f, -80f)); advanceEventTime(16) }
+            up()
+        }
+        compose.waitForIdle()
+        assertTrue(sheet.fetchSemanticsNode().boundsInRoot.top < listTopPx - 10f)
     }
 
     @Test fun shortWindowKeepsCancelReachableAndBusySheetCannotBeDismissed() {

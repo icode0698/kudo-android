@@ -50,6 +50,10 @@ Status: implemented
 
 12. 展开行程的视觉位移合并进 layout phase：删除 `graphicsLayer`，把 `offset`（关闭行程）与 `expandLimitPx() - panelExpand`（展开行程）合并为同一个 `.offset { IntOffset(0, offset + lift) }`。面板到顶与列表滚动在同一 layout pass 提交，交接帧不再有空档。`.offset` 只改 placement，不重新 measure 子树、不改 backdrop 采样源，第 36 行的逐帧卡顿根因（`heightIn` 每帧变化 + backdrop 重采样）不会复发；代价是位移取整到像素，与既有关闭行程一致。`LocalSheetExpandGrowth`、`weight(fill)`、`animateEnterExit` 与全部手势状态机保持不变。
 
+**真机第九轮**：第 12 条仍未消除「首次上滑到顶」停顿，而「到顶→下滑→归位→再上滑」始终丝滑。第 1~12 轮全部聚焦状态标志与位移相位，但两条路径存在一处从未处理的结构差异：`pinned` 原在**首次上滑第一帧**才置 true，同一帧一次性触发三处 measure —— 面板 `heightIn` 从折叠自适应切到 `expandedHeight`、内容 Column `weight(fill)` 从 false 切 true、`LocalSheetExpandGrowth` 从 0 跳到 `expandLimitPx()`（LazyColumn 高度上限随之跳增）。归位路径里 `pinned` 早已为 true，这三处布局在首次上滑时就已定型，所以丝滑。停顿来自交接帧附带的布局重测，不是状态写入或绘制相位。
+
+13. 几何定型提前到进入动画结束后的静止帧：新增 `LaunchedEffect(expandable, visibility.isIdle, visibility.targetState, restPanelPx)`，在 `isIdle && targetState && restPanelPx > 0` 时把 `pinned` 置 true、`expandStart` 清零；`dragExpand` 内的首次定型分支删除，改为 `if (!pinned) return delta` 防御（进入动画未 idle 时同样冻结）。从此首次上滑与归位后再上滑面对的是同一套已定型布局：面板高恒 `expandedHeight`、`weight(fill)=true`、LazyColumn 上限恒 `480.dp + expandGrowth`，交接帧不再有 `heightIn` 重测。折叠视觉逐像素不变：面板高度变 `expandedHeight` 的同时 `.offset` 补上 `expandLimitPx()`，顶部仍停在 `maxHeight - restPanelPx`。第 2 轮的固定 `maxHeight` 进入取样、第 4~6 轮的纯位移跟手、40dp 阈值、把手通道、关闭行程全部不动。新增 `expandableSheetPinsGeometryWhileIdleBeforeFirstGesture`：断言首个手势前 `LocalSheetExpandGrowth` 已给到终值（>0）且面板位置不因定型跳动，覆盖第 13 条的结构前提。
+
 ## Existing note audit
 
 检索 expandable、回复面板、高度、动画：[可展开底部面板](../feature/2026-10-10-coolapk-sheets.md)记录了手势契约，本篇收窄其高度驱动方式，保留 40dp 阈值与展开态直关语义；[楼中楼](../feature/2026-10-10-nested-replies.md)记录面板接线，本篇补充一个启用参数。无过时或完全重复的提案。
