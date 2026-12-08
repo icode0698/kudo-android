@@ -54,6 +54,8 @@ Status: implemented
 
 13. 几何定型提前到进入动画结束后的静止帧：新增 `LaunchedEffect(expandable, visibility.isIdle, visibility.targetState, restPanelPx)`，在 `isIdle && targetState && restPanelPx > 0` 时把 `pinned` 置 true、`expandStart` 清零；`dragExpand` 内的首次定型分支删除，改为 `if (!pinned) return delta` 防御（进入动画未 idle 时同样冻结）。从此首次上滑与归位后再上滑面对的是同一套已定型布局：面板高恒 `expandedHeight`、`weight(fill)=true`、LazyColumn 上限恒 `480.dp + expandGrowth`，交接帧不再有 `heightIn` 重测。折叠视觉逐像素不变：面板高度变 `expandedHeight` 的同时 `.offset` 补上 `expandLimitPx()`，顶部仍停在 `maxHeight - restPanelPx`。第 2 轮的固定 `maxHeight` 进入取样、第 4~6 轮的纯位移跟手、40dp 阈值、把手通道、关闭行程全部不动。新增 `expandableSheetPinsGeometryWhileIdleBeforeFirstGesture`：断言首个手势前 `LocalSheetExpandGrowth` 已给到终值（>0）且面板位置不因定型跳动，覆盖第 13 条的结构前提。
 
+14. 进出场时长对齐：把退出动画的面板 `slideOutVertically` 从 180ms 提到 240ms、scrim `fadeOut` 从 160ms 提到 180ms，与进入侧面板 240ms / scrim 180ms 一致。四段时长均源自 fork 基线 `d9a1c65c`（本文件诞生提交），本项目此前只改过第 2 条的 `maxHeight` 取样、未动时长；这是首次调整时长数值。位移取样 `{ if (expandable) maxHeight else it }`、几何定型、`visibility.isIdle` 保护、40dp 阈值、全部手势与滚动交接状态机均不改，只影响关闭过程观感。非 expandable 面板同样吃到新时长（原来也走这两个 spec），普通居中弹窗 `LiquidModal` 的 180/140 不受影响。同时更正[弹窗压暗](../bug-fix/2026-12-04-topic-action-icons-dimmed-by-modal.md)笔记第 9 行的 `fadeOut(160)` 旧值。
+
 ## Existing note audit
 
 检索 expandable、回复面板、高度、动画：[可展开底部面板](../feature/2026-10-10-coolapk-sheets.md)记录了手势契约，本篇收窄其高度驱动方式，保留 40dp 阈值与展开态直关语义；[楼中楼](../feature/2026-10-10-nested-replies.md)记录面板接线，本篇补充一个启用参数。无过时或完全重复的提案。

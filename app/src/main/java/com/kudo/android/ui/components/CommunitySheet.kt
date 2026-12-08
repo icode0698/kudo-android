@@ -205,7 +205,7 @@ internal fun CommunitySheet(
             pinned = true
         }
     }
-    AnimatedVisibility(visibility, modifier.fillMaxSize(), enter = fadeIn(tween(180)), exit = fadeOut(tween(160))) {
+    AnimatedVisibility(visibility, modifier.fillMaxSize(), enter = fadeIn(tween(180)), exit = fadeOut(tween(180))) {
         LaunchedEffect(visibility.targetState) { if (visibility.targetState) focus.requestFocus() }
         BoxWithConstraints(Modifier.fillMaxSize().imePadding()) {
             val safe = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal).asPaddingValues()
@@ -231,7 +231,7 @@ internal fun CommunitySheet(
                 // 否则弹出动画期间展开导致面板高度变化，slideIn 会重新取样而重播。
                 .animateEnterExit(
                     enter = slideInVertically(tween(240)) { if (expandable) with(density) { maxHeight.toPx().roundToInt() } else it },
-                    exit = slideOutVertically(tween(180)) { if (expandable) with(density) { maxHeight.toPx().roundToInt() } else it })
+                    exit = slideOutVertically(tween(240)) { if (expandable) with(density) { maxHeight.toPx().roundToInt() } else it })
                 // 展开行程与关闭/归位行程统一在 layout phase 提交位移：
                 // graphicsLayer 在 draw phase 生效，而列表 item 在 layout phase measure，
                 // 到顶交接帧会出现「面板先到顶、列表晚一帧才动」的可见延迟；合并为同一个

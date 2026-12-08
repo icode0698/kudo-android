@@ -6,7 +6,7 @@ Status: implemented
 
 真机发现：打开「查看更多回复」弹窗时，页面被 scrim 正常压暗，但帖子详情右下角操作栏的图标还会**额外**再暗一档；关闭弹窗后 scrim 渐隐，图标亮度却阶跃式跳回。点同一操作栏里的「写回复」弹窗没有该现象。
 
-根因不在 scrim，也不是[回复面板展开连续性](./2026-12-03-reply-sheet-expand-continuity.md)那轮重构的回归：`TopicScreen` 把「有弹窗」直接算成 `enabled = !showing` 传给帖子与底栏，`IconButton(enabled = false)` 会把 `LocalContentColor` 降为 disabled 内容色（alpha ≈ 0.38），显式写 `.75f * LocalContentColor.current.alpha` 的 tint 与 `if (enabled) 1f else .38f` 的颜色随之从 0.75 掉到约 0.285。scrim 是 `fadeOut(160)` 连续淡出，而 `enabled` 是布尔翻转，两者不同步即表现为跳变。「写回复」的 `ReplyEditorSheet` 在 `TopicScreen` 之外，不参与 `showing` 计算，所以正常。
+根因不在 scrim，也不是[回复面板展开连续性](./2026-12-03-reply-sheet-expand-continuity.md)那轮重构的回归：`TopicScreen` 把「有弹窗」直接算成 `enabled = !showing` 传给帖子与底栏，`IconButton(enabled = false)` 会把 `LocalContentColor` 降为 disabled 内容色（alpha ≈ 0.38），显式写 `.75f * LocalContentColor.current.alpha` 的 tint 与 `if (enabled) 1f else .38f` 的颜色随之从 0.75 掉到约 0.285。scrim 是 `fadeOut(180)` 连续淡出，而 `enabled` 是布尔翻转，两者不同步即表现为跳变。「写回复」的 `ReplyEditorSheet` 在 `TopicScreen` 之外，不参与 `showing` 计算，所以正常。
 
 后续真机确认同一根因还波及三处，故扩展修复范围：帖子顶栏的返回 / 关注 / 更多三个按钮（`TopBarIconButton` 的 `tint.copy(alpha = if (enabled) 1f else .38f)` 与玻璃态 `LiquidButton` 的 `LocalContentColor.copy(alpha = 0.38f)`）；帖子底栏的「写回复」「楼层索引」按钮（上一轮只改了显式 `Icon` tint，按钮内文字与图标仍吃 `LiquidButton` 的 disabled 内容色）；以及「我的 → 设置」里点开字体大小等选项弹窗时的 4 个 `CommunitySwitch`（`opacity = if (enabled) 1f else .4f`，其 `enabled` 同样是 `!showing`）。
 
