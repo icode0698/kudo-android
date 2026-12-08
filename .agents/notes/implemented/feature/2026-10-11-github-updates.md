@@ -16,6 +16,8 @@ Status: implemented
 
 自动提醒复用更新面板的布局、日志和下载操作区，传入已经取得的 Release，不为显示面板再次请求网络。自动检查没有加载或错误面板。
 
+2026-12-08：本 fork 为本地自用，关闭首页自动检测更新——`KudoApp` 的 `HomeUpdateHost` 启用参数固定为 `false`，不再请求原作者 `woliubang256/kudo-android` 的 releases/latest，也不再弹升级提示。保留 Host/ViewModel 接线与关于页手动「检查更新」入口和版本号行，避免改动嵌套结构与留下死代码；通用下载/安装链（ApkInstaller、NativeDownloadManager）与 `GitHubUpdates.kt` 不动。此开关只影响首页自动触发路径，手动检查与更新面板行为不变。
+
 ## Existing note audit
 
 [关于页](../../implemented/feature/2026-10-10-about-settings.md)部分重叠，保留品牌与已有三项入口；[签名与发布](../../implemented/process/2026-10-08-signing-and-tag-releases.md)继续约束三段版本和APK签名。没有现有更新协议、完全吸收或过时提案。

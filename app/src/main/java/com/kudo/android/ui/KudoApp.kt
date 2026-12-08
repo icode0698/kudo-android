@@ -235,7 +235,10 @@ fun KudoApp(app: AppContainer, incomingUrl: String? = null, linkSequence: Long =
                         }
                         CompositionLocalProvider(LocalQuickScrollBottomPadding provides
                             (WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 88.dp)) {
-                        HomeUpdateHost(homeUpdate, selected == 0 && !com.kudo.android.BuildConfig.DEBUG, ::openBrowser) {
+                        // 关闭首页自动检测更新：fork 后的检查目标仍是原作者仓库，且本地自用无需提示升级。
+                        // 保留 Host 与 ViewModel 接线，仅把启用开关固定为 false，避免改动嵌套结构或留下死代码；
+                        // 关于页手动「检查更新」入口保持可用。
+                        HomeUpdateHost(homeUpdate, false, ::openBrowser) {
                         Box(Modifier.fillMaxSize()) {
                             Box(Modifier.fillMaxSize().layerBackdrop(backdrop).background(MaterialTheme.colorScheme.background)) {
                                 when (selected) {
