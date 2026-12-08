@@ -22,6 +22,8 @@ Status: implemented
 
 三处接线：`TopicTopBar` 不改签名（androidTest 有 3 个位置参数调用点，且 `more` 是 trailing lambda），直接由已持有的 `state` 推导 `visuallyEnabled = !state.loading && !state.jumping` 传给返回 / 关注 / 更多；关注按钮额外保留 `followBusy` / `authorLoading` 的业务变淡，更多按钮保留 `detail == null` 的变淡。`TopicBottomBar` 复用上一轮的 `visuallyEnabled` 参数，把 `!floorEditing && !detail.closed` 与 `!floorEditing && !state.loading` 组合后传给两个 `LiquidButton`。`SettingsScreen` 的 4 个开关没有业务禁用态，传 `visuallyEnabled = true`，只保留 `enabled = !showing` 的点击冻结。
 
+网络管理页扩展把同一拆分下沉到非玻璃态表单组件：`CommunityIconButton` / `CommunityButton` 各增加带默认值的尾部参数 `visuallyEnabled: Boolean = enabled`，图标 tint / 背景 / 文字色只跟随它，`clickable(enabled)` 仍负责点击冻结；工具栏分支把已有的 `visuallyEnabled` 一并透传给 `TopBarIconButton` / `TopBarTextButton`（此前漏传）。`EdgeSelectionCard` / `RequestLimitsCard` 各增加一个同名尾部参数向下透传：无业务态的开关直接传 `visuallyEnabled`，有业务态的「重新优选」「恢复默认」按钮传 `visuallyEnabled && 业务条件`，保留 `selecting` / `busy` / 非均衡模式下的变淡提示。`DohSettingsScreen` 的 6 处入口（DoH 总开关、VPN 自动切换、优选卡片、添加服务器、服务器 More、限流卡片）统一传 `visuallyEnabled = true`，只保留 `enabled = !showing` 的点击冻结；弹窗内的 `DohAction` 用的是业务态 `checking`，不动。
+
 ## Existing note audit
 
 按 `expandable` / `图标` / `disabled` / `亮度` 检索 `.agents/notes/`：[回复面板展开连续性](./2026-12-03-reply-sheet-expand-continuity.md)记录的是面板高度与手势契约，本篇不动其决定，只说明该 bug 不是它的回归；[可展开底部面板](../feature/2026-10-10-coolapk-sheets.md)与[楼中楼回复面板](../feature/2026-10-10-nested-replies.md)只涉及面板接线，无重叠。无过时或可吸收的提案，无需归档。扩展阶段再按 `visuallyEnabled` / `LiquidButton` / `CommunitySwitch` / `TopBarIconButton` 复检，仍无其它同主题实现笔记；本次是同一决策的覆盖面扩展，故就地更新本篇而不另起新篇，避免一个契约拆成两处记录。
@@ -42,9 +44,11 @@ Status: implemented
 - **代价与已知上限**：`visuallyEnabled` 只看全局 `loading` / `jumping`，不含单帖 `state.busy`（发送中）与 `detail.closed`；这些态仍由 `enabled` 保证不可点，但不再单独改变图标亮度。若以后要恢复逐帖变淡，需把业务态按 post 细化，不能重新读 `LocalContentColor.current.alpha`。
 - 三个新增参数都是带默认值的尾部参数，androidTest 里的位置参数调用无需改动。
 - **扩展收益**：顶栏三按钮、底栏「写回复」「楼层索引」的文字与图标、设置页 4 个开关在弹窗期间亮度恒定，关闭时不再阶跃；所有未接线的调用点因默认值 `= enabled` 保持原样。
-- **扩展已知上限**：`CommunityIconButton` / `CommunityButton` / `CommunityCheckbox` / `CommunityTextField` 等非玻璃态表单组件仍按 `enabled` 变淡，本次未纳入（这些页面的 `enabled` 多为业务态而非模态态）；若日后发现某处也把弹窗态并入 `enabled`，需按同一方式单独接线。`TopicTopBar` 与 `TopicScreen` 各自从 `state.loading / jumping` 推导 `visuallyEnabled`，两处需同步维护。
-- 四个扩展参数同样都是带默认值的尾部参数（`LiquidButton` 放在 `content` lambda 之前），androidTest 里的位置参数与 trailing lambda 调用无需改动。
+- **扩展已知上限**：`CommunityCheckbox` / `CommunityTextField` / `CommunityRadio` 等非玻璃态表单组件仍按 `enabled` 变淡，本次未纳入（这些页面的 `enabled` 多为业务态而非模态态）；若日后发现某处也把弹窗态并入 `enabled`，需按同一方式单独接线。`TopicTopBar` 与 `TopicScreen` 各自从 `state.loading / jumping` 推导 `visuallyEnabled`，两处需同步维护。
+- **网络管理页扩展收益**：DoH 总开关、VPN 自动切换、本地优选卡片、添加服务器、服务器 More、恢复默认按钮在弹窗期间只被 scrim 压暗，关闭时无亮度阶跃，点击仍冻结；优选中 / 忙碌中 / 非均衡模式的业务变淡仍在。
+- **网络管理页扩展已知上限**：`EdgeSelectionCard` / `RequestLimitsCard` 的 `visuallyEnabled` 与 `enabled` 需同步下传，日后新增内部按钮 / 开关时若只接 `enabled` 会重新引入压暗；弹窗内 `DohAction` 仍按业务态 `checking` 变淡，属预期。
+- 四个扩展参数同样都是带默认值的尾部参数（`LiquidButton` 放在 `content` lambda 之前），androidTest 里的位置参数与 trailing lambda 调用无需改动。网络管理页扩展新增的 4 个尾部参数（`CommunityIconButton` / `CommunityButton` / `EdgeSelectionCard` / `RequestLimitsCard`）同样带默认值，其它调用点零改动。
 
 ## Verification
 
-`git diff --check` 与 `npm run verify-notes` 通过。本机只有 JDK 8、无 Android SDK，未执行 Gradle 编译、androidTest 与真机回归；编译由 CI 确认。手感按真机验收：打开「查看更多回复」时操作栏图标、顶栏返回 / 关注 / 更多、底栏「写回复」「楼层索引」均不比周围多暗一档；设置页点开字体大小等选项弹窗时 4 个开关不额外变淡；关闭各类弹窗均无亮度阶跃；上述按钮在弹窗期间仍不可点；加载 / 跳楼 / 帖子关闭 / 关注请求中的业务变淡仍在；写回复弹窗、前几轮展开跟手与空白区下滑行为、以及其它页面按钮的禁用外观均不变。
+`git diff --check` 与 `npm run verify-notes` 通过。本机只有 JDK 8、无 Android SDK，未执行 Gradle 编译、androidTest 与真机回归；编译由 CI 确认。手感按真机验收：打开「查看更多回复」时操作栏图标、顶栏返回 / 关注 / 更多、底栏「写回复」「楼层索引」均不比周围多暗一档；设置页点开字体大小等选项弹窗时 4 个开关不额外变淡；关闭各类弹窗均无亮度阶跃；上述按钮在弹窗期间仍不可点；加载 / 跳楼 / 帖子关闭 / 关注请求中的业务变淡仍在；写回复弹窗、前几轮展开跟手与空白区下滑行为、以及其它页面按钮的禁用外观均不变。网络管理页验收：打开服务器管理 / 编辑 / 恢复默认弹窗时，总开关、VPN 自动切换、本地优选卡片、添加服务器、服务器 More、恢复默认按钮不额外变暗且关闭无阶跃，弹窗期间仍不可点；优选中 / 忙碌中 / 非均衡模式的业务变淡提示仍在。
