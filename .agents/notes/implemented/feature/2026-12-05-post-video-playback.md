@@ -41,7 +41,7 @@ articleVideoCalls 在创建播放器时固定账号代际快照；后续范围�
 
 - ArticleVideoParserTest 的旧实现复现记录为 artifacts/post-video-parser-repro.txt：标准视频占位、段落内视频丢失、剧透内视频丢失三项均先失败。新增 7 项解析测试覆盖真实话题结构、候选优先级、地址与 MIME、非法来源、封面、比例及嵌套归属。
 - sourceFallbackCannotUndoAnExplicitPause 在修正前真机失败，记录为 artifacts/post-video-seek-diagnostic-device.txt；后备源现在保留 playWhenReady，不撤销用户暂停。
-- 63 项定向 JVM 测试通过，包含视频、正文、引用、折叠、列表、剧透、小程序和 onebox；构建记录为 artifacts/post-video-final-build.txt。既有 NativeDownloadManagerTest 的 5 项逐跳与文件规则回归另行通过。Debug、AndroidTest、Lint 及本地 Sentry 上传边界检查通过，本地没有应用上传插件或注册上传任务。
+- 63 项定向 JVM 测试通过，包含视频、正文、引用、折叠、列表、剧透、小程序和 onebox；构建记录为 artifacts/post-video-final-build.txt。既有 NativeDownloadManagerTest 的 5 项逐跳与文件规则回归另行通过。Debug、AndroidTest、Lint 通过，本地没有应用上传插件或注册上传任务。
 - RMX2202 / Android 13 的 23 项真机测试通过，记录为 artifacts/post-video-final-device.txt：7 项播放器与剧透测试、5 项小程序卡片、10 项引用及 1 项真实视频播放。播放器验证实际解码、原生进度条触控、暂停、同实例全屏返回、后台与离屏暂停、释放、候选回退、暂停保持、错误重试及剧透开关。移除默认设置入口后，7 项播放器测试再次通过，记录为 artifacts/post-video-controls-final-device.txt；最后的 Debug、AndroidTest 和 Lint 构建记录为 artifacts/post-video-controls-final-build.txt。
 - 用户源的真实 MP4 为 1280×720、时长 1188765ms，跳到 5000ms 后全屏返回仍为 5000ms；记录为 artifacts/post-video-playback.json。初次真实源进度验证因等待超时失败，随后相同断言通过，未为此放宽断言；外网缓冲不视为固定启动耗时保证。
 - 已查看 artifacts/post-video-live-inline.png、post-video-live-fullscreen-final.png 和 post-video-error.png，实际视频有画面，错误与操作中文可读。保留原签名，以 0.4.0-dev / 4001 覆盖开发版，首次安装时间保持 2026-10-23，未卸载或清除数据。正式版未改动，未发布版本。
