@@ -58,8 +58,12 @@ if (existsSync(manifestPath)) {
   fail("archived/manifest.json missing — run with --write to seal existing archived notes");
 }
 
+// 封印按 UTF-8 文本的 LF 形式计算：Windows 勾选 core.autocrlf=true 时工作树是 CRLF，
+// 但 Git 对象与既有 manifest 保存的是 LF，直接哈希原始字节会误报封印被篡改。
 const sealOf = (relFromRoot: string) =>
-  `sha256:${createHash("sha256").update(readFileSync(join(agentNoteRoot, relFromRoot))).digest("hex")}`;
+  `sha256:${createHash("sha256")
+    .update(readFileSync(join(agentNoteRoot, relFromRoot), "utf8").replace(/\r\n?/g, "\n"))
+    .digest("hex")}`;
 
 for (const rel of files) {
   const key = `archived/${rel}`;
