@@ -151,7 +151,7 @@ internal fun TopicPost(post: Post, detail: TopicDetail, state: TopicState, enabl
                         modifier = Modifier.testTag("post-edit-${post.number}")) {
                         Icon(Icons.Rounded.Edit, "编辑第 ${post.number} 楼", Modifier.size(17.dp),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(
-                                alpha = iconAlpha(post.id !in state.busy && post.editableBy(state.viewerId)))
+                                alpha = iconAlpha(post.id !in state.busy && post.editableBy(state.viewerId))))
                     }
                 } else {
                     IconButton(onClick = { boost(post) }, enabled = enabled && !state.loading && post.id !in state.busy && (state.viewerId == null || post.canBoost)) {
