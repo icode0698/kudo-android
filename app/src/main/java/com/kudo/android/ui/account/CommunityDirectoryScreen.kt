@@ -111,9 +111,13 @@ internal fun CommunityDirectoryScreen(state: CommunityDirectoryState, refresh: (
             }
         }
     }
-    val mountedRevision = remember(store) { store?.revision(1) ?: 0L }
-    LaunchedEffect(store?.revision(1) ?: 0L) {
-        if (!inHome && !routeMode && (store?.revision(1) ?: 0L) > mountedRevision) {
+    // 内嵌在首页的目录跟随底栏「首页」重新选择(tab 0)回顶刷新；底栏目录页跟随 tab 1。
+    // 这样停在首页「类别」时再点底栏首页，目录也会回到顶部并刷新（原逻辑只认 tab 1 且排除 inHome）。
+    val reselectTab = if (inHome) 0 else 1
+    val reselectRevision = store?.revision(reselectTab) ?: 0L
+    val mountedRevision = remember(store, reselectTab) { store?.revision(reselectTab) ?: 0L }
+    LaunchedEffect(reselectRevision) {
+        if (!routeMode && reselectRevision > mountedRevision) {
             sidebarCategoriesScroll.scrollToItem(0)
             allCategoriesScroll.scrollToItem(0)
             sidebarTagsScroll.scrollToItem(0)
