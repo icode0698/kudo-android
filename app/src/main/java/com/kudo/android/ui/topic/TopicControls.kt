@@ -69,8 +69,10 @@ internal fun TopicTopBar(
     val visuallyEnabled = !state.loading && !state.jumping
     Row(Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 60.dp).padding(horizontal = 8.dp, vertical = 6.dp)
         .testTag("topic-top-bar"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // 返回键自身始终可用（禁用只来自弹窗冻结，弹窗期由 scrim 统一压暗），
+        // 不随全页 loading/jumping 调暗，避免加载时看着像不能点。
         TopBarIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "返回", back, enabled = enabled,
-            visuallyEnabled = visuallyEnabled)
+            visuallyEnabled = true)
         if (author == null) Text("话题详情", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
         else AvatarProfileLink(author, enabled, { user(author.username) }) { open ->
         Row(Modifier.weight(1f).heightIn(min = 48.dp)
