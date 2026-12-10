@@ -151,7 +151,8 @@ internal fun TopicBottomBar(
     floorClose: () -> Unit = {}, visuallyEnabled: Boolean = enabled,
 ) {
     val detail = state.detail ?: return
-    val iconAlpha = .75f * if (visuallyEnabled) 1f else .38f
+    // 图标亮度按各按钮自身的业务态决定；弹窗冻结只走 enabled，不叠加视觉。
+    fun iconAlpha(businessEnabled: Boolean): Float = .75f * if (visuallyEnabled && businessEnabled) 1f else .38f
     val first = detail.originalPost
     val actions = LocalTopicActions.current
     val ownFirst = first?.let { state.viewerId != null && it.author.id == state.viewerId } == true
@@ -227,17 +228,21 @@ internal fun TopicBottomBar(
                 modifier = Modifier.testTag("topic-actions")) {
                 TopicReactionButton(first, available && (state.viewerId == null || first?.canReact == true),
                     choose = if (first?.reactionsAvailable == true && detail.validReactions.isNotEmpty()) ({ choose(first) }) else null,
-                    click = { first?.let(like) }, bottom = true, visuallyEnabled = visuallyEnabled)
+                    click = { first?.let(like) }, bottom = true,
+                    visuallyEnabled = visuallyEnabled && first != null && first.id !in state.busy &&
+                        (state.viewerId == null || first.canReact))
                 if (ownFirst) {
                     IconButton(onClick = { first?.let { actions.edit(detail.id, it) } },
                         enabled = available && first?.editableBy(state.viewerId) == true, modifier = Modifier.testTag("topic-edit")) {
                         Icon(Icons.Rounded.Edit, "编辑主帖", Modifier.size(19.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = iconAlpha))
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                                alpha = iconAlpha(first?.editableBy(state.viewerId) == true)))
                     }
                 } else {
                     IconButton(onClick = { first?.let(boost) }, enabled = available && (state.viewerId == null || first?.canBoost == true)) {
                         Icon(CategoryIcons.get("rocket"), "Boost 主帖", Modifier.size(19.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = iconAlpha))
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                                alpha = iconAlpha(state.viewerId == null || first?.canBoost == true)))
                     }
                 }
             }
