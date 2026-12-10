@@ -208,11 +208,13 @@ fun FeedScreen(state: FeedState, user: Member?, select: (String) -> Unit, refres
 internal fun FeedPage(state: FeedState, active: Boolean, scrollToTop: () -> Unit,
     refresh: () -> Unit, more: () -> Unit, openTopic: (Int) -> Unit, openUser: (String) -> Unit,
     login: () -> Unit, listStyle: TopicListStyle, nested: NestedScrollConnection? = null,
-    expandHeader: suspend () -> Unit = { scrollToTop() }, contentTopPadding: Dp = 0.dp) {
+    expandHeader: suspend () -> Unit = { scrollToTop() }, contentTopPadding: Dp = 0.dp,
+    scrollScope: String = "home") {
     val ignored = com.kudo.android.ui.topic.LocalIgnoredUsers.current
     val visibleTopics = state.topics.filterNot { it.author?.username?.lowercase(java.util.Locale.ROOT) in ignored }
         val store = LocalTabNavigationStore.current
-        val scrollContext = "${state.accountId}:${state.filter}"
+        // 首页/分类/标签共用同一 feed 组件，key 必须带页面上下文，避免各处「最新」流互相读写位置
+        val scrollContext = "$scrollScope:${state.accountId}:${state.filter}"
         val savedPosition = store?.position(scrollContext)
         val listState = rememberLazyListState(savedPosition?.first ?: 0, savedPosition?.second ?: 0)
         var previousContext by rememberSaveable { mutableStateOf(scrollContext) }
