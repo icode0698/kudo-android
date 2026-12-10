@@ -122,7 +122,8 @@ internal class GalleryTransformState(initialRatio: Float? = null) {
             return
         }
         userTransformed = true
-        Animatable(0f).animateTo(1f, tween(240, easing = FastOutSlowInEasing)) { fraction ->
+        Animatable(0f).animateTo(1f, tween(240, easing = FastOutSlowInEasing)) {
+            val fraction = value
             val nextScale = fromScale + (target - fromScale) * fraction
             scale = nextScale
             offset = constrained(Offset(
