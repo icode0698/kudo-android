@@ -218,7 +218,7 @@ internal fun CommunityDirectoryScreen(state: CommunityDirectoryState, refresh: (
             }, effects = {
                 if (canBlur) { vibrancy(); blur(4.dp.toPx()) }
                 if (canRefract) lens(24.dp.toPx(), 24.dp.toPx())
-            }).then(if (inHome) Modifier else Modifier.statusBarsPadding())
+            }).then(if (inHome && !routeMode) Modifier else Modifier.statusBarsPadding())
             .testTag("directory-toolbar-material")) {
             FeedTabBar(listOf("categories" to "类别", "tags" to "标签"), tab, containerColor = Color.Transparent) { value -> scope.launch { pager.animateScrollToPage(tabs.indexOf(value)) } }
             if (expanded) Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
