@@ -245,9 +245,8 @@ internal fun FeedPage(state: FeedState, active: Boolean, scrollToTop: () -> Unit
         }
         DisposableEffect(store, scrollContext) {
             onDispose {
-                if (store != null && listState.firstVisibleItemIndex > 0) {
-                    store.savePosition(scrollContext, listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
-                }
+                // 无条件保存当前可见位置：回顶后离开应记住 (0,0)，索引 0 但有偏移也是有效位置
+                store?.savePosition(scrollContext, listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
             }
         }
         val nearEnd by remember { derivedStateOf { val info = listState.layoutInfo; info.totalItemsCount > 3 && (info.visibleItemsInfo.lastOrNull()?.index ?: 0) >= info.totalItemsCount - 3 } }
