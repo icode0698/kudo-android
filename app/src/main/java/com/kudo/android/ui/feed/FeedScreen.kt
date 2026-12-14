@@ -115,8 +115,11 @@ fun FeedScreen(state: FeedState, user: Member?, select: (String) -> Unit, refres
             LaunchedEffect(store?.revision(0) ?: 0L) {
                 if ((store?.revision(0) ?: 0L) <= mountedRevision) return@LaunchedEffect
                 resetHeader()
-                pager.scrollToPage(tabs.indexOfFirst { it.first == state.filter }.coerceAtLeast(0))
-                refresh()
+                // 再次点击底栏首页时只让当前可见子页回顶刷新；停在「类别」时相邻列表页保持位置。
+                if (tabs.getOrNull(pager.settledPage)?.first != "categories") {
+                    pager.scrollToPage(tabs.indexOfFirst { it.first == state.filter }.coerceAtLeast(0))
+                    refresh()
+                }
             }
             LaunchedEffect(pager, tabs.map { it.first }) {
                 snapshotFlow { pager.settledPage }.distinctUntilChanged().collect { index ->
@@ -238,7 +241,8 @@ internal fun FeedPage(state: FeedState, active: Boolean, scrollToTop: () -> Unit
         }
         val mountedRevision = remember(store) { store?.revision(0) ?: 0L }
         LaunchedEffect(store?.revision(0) ?: 0L) {
-            if ((store?.revision(0) ?: 0L) > mountedRevision) {
+            // reselect 是全局广播，只有当前可见的首页主列表响应；隐藏的相邻页保留位置。
+            if (scrollScope == "home" && active && (store?.revision(0) ?: 0L) > mountedRevision) {
                 listState.scrollToItem(0)
                 restored = true
             }

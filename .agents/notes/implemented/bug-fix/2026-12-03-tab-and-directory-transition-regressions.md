@@ -18,6 +18,12 @@ Status: implemented
 
 `TabNavigationStore` 上提到 NavHost 之外、与账号同生命周期，`CompositionLocalProvider` 覆盖整个 NavHost。root destination 重建时 Store 不再被销毁，四个页面的统计快照、列表位置、Pager 页码、顶部高度与折叠状态都能在二级页返回后直接恢复；账号切换仍重建 Store，隔离不跨账号复用。
 
+2026-12-14 追加（同步原仓库 PR #12 合入前最后一笔 `a3ad4a02`）：**reselect 信号是全局广播，但只有当前可见的页面应该消费它**。原先三处回顶逻辑都只判断 `revision > mountedRevision`，隐藏的 Pager 相邻页与首页内嵌目录也响应底栏首页重选，把用户保留的浏览位置清掉、或让不该刷新的「类别」子页跟着跳转刷新。修复给三处加可见性/作用域门槛：`FeedScreen` 顶层 Pager 在 `pager.settledPage` 停在 `categories` 时跳过 `scrollToPage` + `refresh()`（页头 `resetHeader()` 仍执行）；`FeedPage` 仅 `scrollScope == "home" && active` 时回顶；`CommunityDirectoryScreen` 内嵌目录回顶加 `parentActive &&`，父页面不可见时不动。本地 fork 此前未含这笔修复（`4116d02f` 反而让内嵌目录无条件响应 tab 0 重选），本次按本地代码结构对齐合入，非照搬上游 patch（本地 `FeedPage` 用 `scrollContext` 键、`PrReviewRegressionUiTest` 是 PR #12/#13 合并测试文件）。
+
+被放弃的做法：把 reselect 携带目标 tab 参数、让各页面比对参数决定是否响应——需要改动 `TabNavigationStore.reselect` 签名和全部调用点，且 Store 无法知道哪个子页当前可见，仍要各页面自行判断 active，不如直接加可见性门槛简单。
+
+同时修正三个"假通过"回归用例：`feedSavesTopPositionWhenLeavingAfterScrollingBack` 预置 store 位置避免依赖真实滚动时序；`profileStatsAreCachedOnlyWhenBothRequestsSucceed` 的 `/u/fixture.json` 改为 `{"user":{...}}` 包装以匹配 `CommunityRepository.user()` 的 `getJSONObject("user")`，并用 `visible` 开关模拟离开/重进而非无效的 `store.reselect(4)`（`MemberProfileScreen` 重载靠 `LaunchedEffect(statsKey, repository, refresh)` 重组，不监听 store revision）；`embeddedDirectoryReturnsToTopOnHomeTabReselect` 加 `parentActive` 开关，先断言隐藏时重选不回顶不刷新，再断言可见时才回顶且只刷新一次。
+
 ## Existing note audit
 
 检索预测式返回、所有类别、TabNavigationStore：[预测式返回水平转场](../../implemented/feature/2026-11-30-predictive-back-horizontal-transition.md)定义的全局 200ms 线性滑动与库级手势映射保持不变，本篇只是让目录展开页也进入这套机制；[类别与标签目录](../../implemented/feature/2026-10-15-community-directory.md)中「所有类别和所有标签作为独立模式、返回键先退出完整目录模式」被本篇部分取代：两种完整目录仍是独立列表状态，但状态承载从局部布尔量改为 NavHost destination；[底部导航保留浏览位置](../../implemented/feature/2026-11-30-tab-keep-position.md)的 Store 作用域从 root destination 扩大到 NavHost 之外，其余键约定、reselect 语义与个人页统计快照规则不变；[返回话题列表保持阅读现场](../../implemented/bug-fix/2026-10-11-feed-return-stability.md)中「只有实际切页才展开页头」被本篇取代，显式回顶与刷新行为保留。没有完全吸收或过时的提案。

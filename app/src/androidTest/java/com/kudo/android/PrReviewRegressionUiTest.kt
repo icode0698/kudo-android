@@ -18,10 +18,12 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
 import com.kudo.android.data.Category
 import com.kudo.android.data.CommunityDirectory
 import com.kudo.android.data.CommunityDirectoryState
@@ -105,6 +107,7 @@ class PrReviewRegressionUiTest {
     // 12-2: 回顶后离开必须写入 (0,0)，不能留下旧位置。
     @Test fun feedSavesTopPositionWhenLeavingAfterScrollingBack() {
         val store = TabNavigationStore()
+        store.savePosition("home:7:latest", 10, 0)
         var scope by mutableStateOf("home")
         compose.setContent { KudoTheme(DisplaySettings()) {
             CompositionLocalProvider(LocalTabNavigationStore provides store) {
@@ -113,8 +116,7 @@ class PrReviewRegressionUiTest {
                 }
             }
         } }
-        compose.onNodeWithTag("feed-list-latest").performScrollToIndex(10)
-        compose.waitForIdle()
+        compose.onNodeWithText("latest 话题 11").assertIsDisplayed()
         compose.onNodeWithTag("feed-list-latest").performScrollToIndex(0)
         compose.waitForIdle()
         compose.runOnIdle { scope = "away" }
@@ -130,7 +132,7 @@ class PrReviewRegressionUiTest {
         val http = OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()
             val body = when (request.url.encodedPath) {
-                "/u/fixture.json" -> """{"id":42,"username":"fixture","name":"夹具","avatar_template":"","trust_level":1}"""
+                "/u/fixture.json" -> """{"user":{"id":42,"username":"fixture","name":"夹具","avatar_template":"","trust_level":1}}"""
                 "/u/fixture/summary.json" -> {
                     summaryHits.incrementAndGet()
                     if (summaryOk.get()) """{"user_summary":{"days_visited":1,"posts_read_count":2,"likes_received":3,"post_count":4}}""" else ""
@@ -146,36 +148,54 @@ class PrReviewRegressionUiTest {
             override fun get(url: String) = ""
             override fun set(url: String, cookie: String) = Unit
         }, baseUrl = "https://profile-review.test/".toHttpUrl(), http = http))
+        var visible by mutableStateOf(true)
         compose.setContent { KudoTheme(DisplaySettings()) {
             CompositionLocalProvider(LocalTabNavigationStore provides store) {
-                ProfileScreen(Member(42, "fixture", "夹具", ""), {}, {}, {}, {}, repository = repository)
+                if (visible) ProfileScreen(Member(42, "fixture", "夹具", ""), {}, {}, {}, {}, repository = repository)
             }
         } }
-        compose.waitUntil(5000) { summaryHits.get() >= 1 }
+        compose.waitUntil(5000) {
+            compose.onAllNodesWithText("统计暂不可用 · 点击重试").fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithText("统计暂不可用 · 点击重试").assertIsDisplayed()
         compose.runOnIdle { assertEquals(null, store.stats("profile:42:fixture:stats")) }
+        compose.runOnIdle { visible = false }
+        compose.waitForIdle()
         summaryOk.set(true)
-        compose.runOnIdle { store.reselect(4) }
+        compose.runOnIdle { visible = true }
         compose.waitUntil(5000) { store.stats("profile:42:fixture:stats") != null }
         assertEquals(42, store.stats("profile:42:fixture:stats")!!.member.id)
+        assertEquals(2, summaryHits.get())
         http.dispatcher.executorService.shutdown()
     }
 
     // 12-4a: 停在首页内嵌目录时再次点击底栏「首页」，目录应回顶并刷新。
     @Test fun embeddedDirectoryReturnsToTopOnHomeTabReselect() {
         val store = TabNavigationStore()
+        var active by mutableStateOf(false)
         var refreshes = 0
         compose.setContent { KudoTheme(DisplaySettings()) {
             CompositionLocalProvider(LocalTabNavigationStore provides store) {
                 CommunityDirectoryScreen(directoryState(), { refreshes++ }, {}, {}, {}, {}, {},
-                    inHome = true, initialExpanded = "categories")
+                    inHome = true, parentActive = active, initialExpanded = "categories")
             }
         } }
         compose.onNodeWithTag("category-directory-list").performScrollToIndex(18)
         compose.waitForIdle()
+        // 父页面不可见时 reselect 不应清掉目录位置、也不刷新。
+        compose.runOnIdle { store.reselect(0) }
+        compose.onNodeWithText("类别18").assertIsDisplayed()
+        compose.runOnIdle {
+            assertEquals(0, refreshes)
+            active = true
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("类别18").assertIsDisplayed()
+        // 可见时再次点击底栏首页才回顶并刷新。
         compose.runOnIdle { store.reselect(0) }
         compose.waitUntil(5000) { refreshes > 0 && store.revision(0) > 0 }
         compose.onNodeWithText("类别0").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(1, refreshes) }
     }
 
     // 13-1: Boost 图标按自身权限变淡，不被弹窗冻结态叠加压暗。
