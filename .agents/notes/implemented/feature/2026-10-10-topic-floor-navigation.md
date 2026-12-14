@@ -75,4 +75,6 @@ PostReplyRecipientUiTest 新增已加载父楼层重复点击零请求、父帖�
 
 关闭动作的两项旧版复现失败（artifacts/floor-motion-repro-device-v2.txt），修复后FloorSelectorActionsUiTest两项真机通过（artifacts/floor-actions-device.txt）：未修改直接关闭零跳转、修改再改回恢复关闭零跳转。与系统返回共用关闭路径，保留键盘收起。
 
-连续拖动先复现约40px移动但轨道边缘330→330px（artifacts/floor-motion-repro-device-v2.txt）。FloorSelectorMotionUiTest三项真机通过（artifacts/floor-motion-fixed-device-v2.txt）：同一整楼内也更新实际绘制、2/3/5/100000楼在4/8/16ms输入期间双向逐帧跟随、轨道点击和输入同步及单楼层有限值。两端语义边界会裁切镜片，逐帧光学中心检查位于轨道内部；端点另验证选中值与有限坐标。
+连续拖动先复现约40px移动但轨道边缘330→330px（artifacts/floor-motion-repro-device-v2.txt）。FloorSelectorMotionUiTest三项真机通过（artifacts/floor-motion-fixed-device-v2.txt）：同一整楼内也更新实际绘制、2/3/5/100000楼在4/8/16ms输入期间双向逐帧跟随、轨道点击和输入同步及单楼层有限值。
+
+2026-12-14（PR #14 作者 review）：端点曾存在"楼层继续变、镜片被 clamp 卡住"的死区——手势按整条 `trackWidth` 计算，绘制却把光学中心 `fastCoerceIn` 到 `[0, trackWidth - size.width]`。改为手势与绘制共用一段有效行程：预留按下放大后的半宽 `pressedHalf = 40.dp × 1.5 / 2 = 30.dp`，`effectiveTrack = trackWidth - 2 × pressedHalf`；tap 用 `(x - pressedHalf)/effectiveTrack`、drag 用 `dragAmount.x/effectiveTrack`，绘制中心为 `pressedHalf + effectiveTrack × progress`，黄色填充同宽。于是端点拇指完整落在轨道内、按下放大不再被按钮裁切，且首尾与中段同样逐像素跟手。两处调用点（楼层导航、网络管理页高级参数）共用该组件，均新增首/末像素 tap 命中精确端点、端点短拖位移与楼层同步的用例；逐帧跟手用例的期望中心相应加上 `pressedHalf` 偏移。`RTL` 仍按镜像符号处理，但无对应设备用例，未验收。本机无 Android SDK，改动待 CI/真机验证。

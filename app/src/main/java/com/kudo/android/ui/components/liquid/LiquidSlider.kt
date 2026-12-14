@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.LayoutDirection
@@ -84,7 +85,14 @@ internal fun LiquidSlider(
         contentAlignment = Alignment.CenterStart
     ) {
         val trackWidth = constraints.maxWidth
-        val latestTrackWidth by rememberUpdatedState(trackWidth.coerceAtLeast(1))
+        // Thumb is 40.dp wide and scales to 1.5x while pressed. Reserve its pressed
+        // half-width at both ends so gesture and drawing share one effective travel:
+        // taps/drags and the rendered thumb then agree even at the extremes.
+        val thumbWidthPx = with(LocalDensity.current) { 40.dp.toPx() }
+        val pressedHalf = thumbWidthPx * .75f
+        val effectiveTrack = (trackWidth - 2f * pressedHalf).coerceAtLeast(1f)
+        val latestEffectiveTrack by rememberUpdatedState(effectiveTrack)
+        val latestPressedHalf by rememberUpdatedState(pressedHalf)
 
         val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
         val animationScope = rememberCoroutineScope()
@@ -109,7 +117,7 @@ internal fun LiquidSlider(
                 onDrag = { _, dragAmount ->
                     if (!canInteract || dragAmount.x == 0f) return@DampedDragAnimation
                     didDrag = true
-                    val delta = dragAmount.x / latestTrackWidth
+                    val delta = dragAmount.x / latestEffectiveTrack
                     dragValue = (dragValue + if (isLtr) delta else -delta).coerceIn(0f, 1f)
                     updateValue(dragValue)
                     latestChange(valueRange.start + dragValue * span)
@@ -132,7 +140,8 @@ internal fun LiquidSlider(
         Box(Modifier.fillMaxWidth().height(48.dp)
             .pointerInput(dampedDragAnimation, enabled) {
                 if (canInteract) detectTapGestures { position ->
-                    val delta = (valueRange.endInclusive - valueRange.start) * (position.x / trackWidth)
+                    val fraction = ((position.x - latestPressedHalf) / latestEffectiveTrack).coerceIn(0f, 1f)
+                    val delta = span * fraction
                     val targetValue = (if (isLtr) valueRange.start + delta
                         else valueRange.endInclusive - delta).coerceIn(valueRange)
                     settleRevision++
@@ -156,7 +165,7 @@ internal fun LiquidSlider(
                     .height(6f.dp)
                     .layout { measurable, constraints ->
                         val placeable = measurable.measure(constraints)
-                        val width = (constraints.maxWidth * dampedDragAnimation.progress).fastRoundToInt()
+                        val width = (pressedHalf + effectiveTrack * dampedDragAnimation.progress).fastRoundToInt()
                         layout(width, placeable.height) {
                             placeable.place(0, 0)
                         }
@@ -168,8 +177,8 @@ internal fun LiquidSlider(
             Modifier
                 .graphicsLayer {
                     translationX =
-                        (-size.width / 2f + trackWidth * dampedDragAnimation.progress)
-                            .fastCoerceIn(0f, trackWidth - size.width) * if (isLtr) 1f else -1f
+                        (pressedHalf - size.width / 2f + effectiveTrack * dampedDragAnimation.progress)
+                            * if (isLtr) 1f else -1f
                 }
                 .then(if (enabled) dampedDragAnimation.modifier else Modifier)
                 .drawBackdrop(

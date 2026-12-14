@@ -92,6 +92,35 @@ class NetworkManagementUiTest {
         }
     }
 
+    @Test fun customSliderEndpointsRespondToTapAndDragOnFirstPixels() {
+        show()
+        preset(3).performClick()
+        val slider = compose.onNodeWithTag("request-concurrent").performScrollTo()
+        val thumb = compose.onAllNodesWithTag("liquid-slider-thumb", useUnmergedTree = true)[0]
+        val bounds = slider.fetchSemanticsNode().boundsInRoot
+        val pressedHalf = thumb.fetchSemanticsNode().boundsInRoot.width * .75f
+
+        slider.performTouchInput { click(Offset(1f, centerY)) }
+        compose.waitForIdle()
+        compose.runOnIdle { assertEquals(1, requests.configuration.value.concurrent) }
+        assertEquals(bounds.left + pressedHalf, thumb.fetchSemanticsNode().boundsInRoot.center.x, 2f)
+
+        slider.performTouchInput { click(Offset(width - 1f, centerY)) }
+        compose.waitForIdle()
+        compose.runOnIdle { assertEquals(10, requests.configuration.value.concurrent) }
+        assertEquals(bounds.right - pressedHalf, thumb.fetchSemanticsNode().boundsInRoot.center.x, 2f)
+
+        val before = thumb.fetchSemanticsNode().boundsInRoot.center.x
+        slider.performTouchInput {
+            down(Offset(before - bounds.left, centerY))
+            moveBy(Offset(-pressedHalf, 0f), delayMillis = 8)
+        }
+        compose.waitForIdle()
+        assertEquals(before - pressedHalf, thumb.fetchSemanticsNode().boundsInRoot.center.x, 3f)
+        compose.runOnIdle { assertTrue(requests.configuration.value.concurrent < 10) }
+        slider.performTouchInput { up() }
+    }
+
     @Test fun lightLargeTextSupportsWrappedPresetsAndTouchAdjustment() {
         compose.setContent { KudoTheme(DisplaySettings(theme = ThemeMode.LIGHT, fontScale = 1.3f)) {
             DohSettingsScreen(network, requests) {}
