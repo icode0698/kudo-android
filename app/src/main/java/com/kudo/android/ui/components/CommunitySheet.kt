@@ -63,8 +63,6 @@ internal fun CommunitySheet(
     var settling by remember { mutableStateOf<Job?>(null) }
     // 展开行程：0 = 完全折叠的视觉位置，expandLimitPx = 完全展开。只驱动合成层位移，不改布局高度。
     var panelExpand by remember { mutableFloatStateOf(0f) }
-    // 本次手势开始时的行程，只用于抬手阈值判定，不做逐帧手势累计。
-    var expandStart by remember { mutableFloatStateOf(0f) }
     var expandJob by remember { mutableStateOf<Job?>(null) }
     var downDrag by remember { mutableFloatStateOf(0f) }
     var availableHeight by remember { mutableFloatStateOf(0f) }
@@ -126,26 +124,29 @@ internal fun CommunitySheet(
         // 这样首次到顶与「下滑归位后继续上滑」都是单浮点钳位，余量由同一嵌套滚动派发交给内容区。
         return panelExpand - before
     }
-    /** 回弹：只动合成层位移，spring 全程不触发 measure/layout。 */
-    fun animatePanel(to: Float, onEnd: () -> Unit = {}) {
+    fun releaseCollapsedGeometry() {
+        if (pinned && panelExpand == 0f && offset == 0f) pinned = false
+    }
+    /** 回弹期间只移动面板，回到折叠位置后恢复按内容测量。 */
+    fun animatePanel(to: Float) {
         expandJob?.cancel()
         expandJob = scope.launch {
             val from = panelExpand
             Animatable(0f).animateTo(1f, spring(stiffness = Spring.StiffnessMediumLow)) {
                 panelExpand = (from + (to - from) * value).coerceAtLeast(0f)
             }
-            onEnd()
+            panelExpand = to
+            releaseCollapsedGeometry()
             expandJob = null
         }
     }
-    fun settleExpand() {
+    fun settleExpand(velocity: Float = 0f) {
         // fling / 把手抬手也会进来，这里补上进入动画保护，避免动画期间提交展开导致窗口重播。
         if (!visibility.isIdle) return
-        // 连续上滑已经到顶：行程归零即交接完成，抬手不再补 spring，fling 原样透传给内容区。
+        // 连续上滑已经到顶时，fling 由内容区处理。
         if (fullyExpanded()) return
-        val shouldExpand = panelExpand - expandStart >= gestureThreshold
-        if (!shouldExpand) { animatePanel(expandStart); return }
-        animatePanel(expandLimitPx())
+        val shouldExpand = velocity <= 0f && panelExpand >= gestureThreshold
+        animatePanel(if (shouldExpand) expandLimitPx() else 0f)
     }
     fun settleExpandedDismiss() {
         if (downDrag == 0f) return
@@ -158,7 +159,10 @@ internal fun CommunitySheet(
         settling?.cancel()
         if (canDismiss && (offset > (panelHeight * 0.22f).coerceIn(minimum, maximum) ||
                 (offset > minimum / 8 && velocity > flingSpeed))) currentDismiss()
-        else settling = scope.launch { Animatable(offset).animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow)) { offset = value } }
+        else settling = scope.launch {
+            Animatable(offset).animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow)) { offset = value }
+            releaseCollapsedGeometry()
+        }
     }
     val nestedScroll = remember(density) { object : NestedScrollConnection {
         override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
@@ -189,23 +193,21 @@ internal fun CommunitySheet(
             return Offset(0f, moved)
         }
         override suspend fun onPreFling(available: Velocity): Velocity {
-            if (expandable && pinned && panelExpand > expandStart && !fullyExpanded()) {
-                // 下降方向起手时收回折叠，而不是按位移阈值继续展开——与 onPostScroll 的退回规则一致
-                if (available.y > 0f) animatePanel(expandStart) else settleExpand()
+            if (partiallyExpanded()) {
+                settleExpand(available.y)
                 return Velocity(0f, available.y)
             }
             if (fullyExpanded() && downDrag > 0f) { settleExpandedDismiss(); return Velocity(0f, available.y) }
-            if (offset <= 0f) return Velocity.Zero
+            if (offset <= 0f) {
+                releaseCollapsedGeometry()
+                return Velocity.Zero
+            }
             settle(available.y)
             return Velocity(0f, available.y)
         }
         override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-            if (expandable && pinned && panelExpand > expandStart && !fullyExpanded()) {
-                if (available.y > 0f) animatePanel(expandStart) else settleExpand()
-                return Velocity(0f, available.y)
-            }
-            if (fullyExpanded() && downDrag > 0f) { settleExpandedDismiss(); return Velocity(0f, available.y) }
-            if (offset <= 0f) return Velocity.Zero
+            // 可展开面板已在 onPreFling 结算本次松手，剩余速度可能已被消费为零。
+            if (expandable || offset <= 0f) return Velocity.Zero
             settle(available.y)
             return Velocity(0f, available.y)
         }
@@ -214,7 +216,7 @@ internal fun CommunitySheet(
     LaunchedEffect(visibility.currentState, visibility.targetState) {
         if (!visibility.currentState && !visibility.targetState) {
             settling?.cancel(); expandJob?.cancel()
-            offset = 0f; panelExpand = 0f; expandStart = 0f
+            offset = 0f; panelExpand = 0f
             downDrag = 0f; restPanelPx = 0f; pinned = false
         }
     }

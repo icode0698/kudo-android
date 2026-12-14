@@ -214,6 +214,64 @@ class SheetGestureUiTest {
         assertEquals(collapsedTop, sheet.fetchSemanticsNode().boundsInRoot.top, 2f)
     }
 
+    @Test fun expandableSheetReturnsToCollapsedWhenReleasedDuringAListDragBack() {
+        val visibility = MutableTransitionState(true)
+        var density = 1f
+        compose.setContent { KudoTheme(DisplaySettings()) {
+            density = LocalDensity.current.density
+            CommunitySheet(visibility, "长回复", { visibility.targetState = false },
+                expandable = true, expandedTopInset = 64.dp) {
+                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 96.dp).testTag("expand-list")) {
+                    items(80) { Text("回复 $it", Modifier.fillMaxWidth().height(48.dp)) }
+                }
+            }
+        } }
+        val sheet = compose.onNodeWithTag("liquid-action-sheet")
+        val list = compose.onNodeWithTag("expand-list")
+        val collapsedTop = sheet.fetchSemanticsNode().boundsInRoot.top
+        list.performTouchInput {
+            down(center)
+            repeat(6) { moveBy(Offset(0f, -16f * density), delayMillis = 16) }
+            advanceEventTime(160)
+            repeat(4) { moveBy(Offset(0f, 4f * density), delayMillis = 16) }
+        }
+        try {
+            assertTrue(collapsedTop - sheet.fetchSemanticsNode().boundsInRoot.top > 40f * density)
+        } finally {
+            list.performTouchInput { up() }
+        }
+        compose.waitForIdle()
+        assertEquals(collapsedTop, sheet.fetchSemanticsNode().boundsInRoot.top, 2f)
+    }
+
+    @Test fun expandableSheetCollapsedHeightFollowsRepliesAfterAbortedDrag() {
+        val visibility = MutableTransitionState(true)
+        var count by mutableStateOf(2)
+        var density = 1f
+        var growth = 0.dp
+        compose.setContent { KudoTheme(DisplaySettings()) {
+            density = LocalDensity.current.density
+            CommunitySheet(visibility, "长回复", { visibility.targetState = false },
+                expandable = true, expandedTopInset = 64.dp, animateContentHeight = true) {
+                growth = LocalSheetExpandGrowth.current
+                repeat(count) { Text("回复 $it", Modifier.fillMaxWidth().height(48.dp)) }
+            }
+        } }
+        val sheet = compose.onNodeWithTag("liquid-action-sheet")
+        val handle = compose.onNodeWithTag("sheet-drag-handle")
+        val collapsedTop = sheet.fetchSemanticsNode().boundsInRoot.top
+        handle.performTouchInput { down(center); moveBy(Offset(0f, -24f * density)) }
+        try {
+            compose.runOnIdle { assertTrue(growth > 0.dp) }
+        } finally {
+            handle.performTouchInput { up() }
+        }
+        compose.waitForIdle()
+        assertEquals(collapsedTop, sheet.fetchSemanticsNode().boundsInRoot.top, 2f)
+        compose.runOnIdle { count = 12 }
+        assertTrue(sheet.fetchSemanticsNode().boundsInRoot.top < collapsedTop - 8f)
+    }
+
     @Test fun expandableSheetConsumesUpdatedTopInsetBeforeHandingOffToTheList() {
         val visibility = MutableTransitionState(true)
         var inset by mutableStateOf(Dp.Unspecified)

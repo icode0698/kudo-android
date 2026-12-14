@@ -66,6 +66,10 @@ Status: implemented
 
 18. 到顶交接读到陈旧 inset：`expandedInsetPx` 是普通 `Float`，`nestedScroll` 对象用 `remember(density)` 只创建一次，创建时（`TopicScreen.headerInset` 还是 `Dp.Unspecified`）把 0 捕获进闭包。顶栏测量完、布局已按新 inset 停到顶栏下方后，`onPreScroll` 仍按旧上限继续吃上滑，面板看起来到顶、列表还要再滑约一个顶栏高度才开始动——这才是第 1~14 轮都没消除的「到顶停顿」的真正来源，不是状态写入或绘制相位。改为 `by rememberUpdatedState(...)`，布局、把手、嵌套滚动都经同一个 `expandLimitPx()` 读最新值，连接对象仍只创建一次、不重建。回归用例先以 `Dp.Unspecified` 组合、再更新 inset，逐步 10dp 慢拖到顶，抬手前断言「面板停在顶栏下方」且「到顶后两步内列表已开始滚动」。
 
+在可展开面板中，列表松手时由 `onPreFling` 选定展开、回折叠或关闭，`onPostFling` 不再对同一次松手重新选定目标。向下松手已经在前置回调消费完速度，后置回调收到的 0 无法表达原方向，按 40dp 重新判断会覆盖回折叠动画。
+
+展开过程中保留已测量的高度。面板回到完全折叠且拖动或回弹已结束时解除定型，恢复按内容测量。仅在首次手势前允许自适应会把加载占位高度保留到面板关闭，用户在加载时轻滑并回弹也会触发。回归用例覆盖行程仍超过 40dp 时向下松手，以及未达阈值回到折叠后再收到回复。
+
 ## Existing note audit
 
 检索 expandable、回复面板、高度、动画：[可展开底部面板](../feature/2026-10-10-coolapk-sheets.md)记录了手势契约，本篇收窄其高度驱动方式，保留 40dp 阈值与展开态直关语义；[楼中楼](../feature/2026-10-10-nested-replies.md)记录面板接线，本篇补充一个启用参数。无过时或完全重复的提案。
