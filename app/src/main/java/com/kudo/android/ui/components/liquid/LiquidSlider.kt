@@ -177,8 +177,8 @@ internal fun LiquidSlider(
             Modifier
                 .graphicsLayer {
                     translationX =
-                        (pressedHalf - size.width / 2f + effectiveTrack * dampedDragAnimation.progress)
-                            * if (isLtr) 1f else -1f
+                        (pressedHalf - size.width / 2f + effectiveTrack * dampedDragAnimation.progress) *
+                            (if (isLtr) 1f else -1f)
                 }
                 .then(if (enabled) dampedDragAnimation.modifier else Modifier)
                 .drawBackdrop(
