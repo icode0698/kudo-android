@@ -146,6 +146,37 @@ class FloorSelectorMotionUiTest {
             compose.waitForIdle()
         }
     }
+    @Test fun endpointTapGlidesToTheSelectedFloorInsteadOfSnapping() {
+        var highest by mutableIntStateOf(5)
+        var raw by mutableStateOf("3")
+        compose.setContent { KudoTheme(DisplaySettings()) {
+            FloorNavigationBar(raw, { raw = it }, highest, false, null, {}, rememberLayerBackdrop(), GlassMode.TRANSLUCENT)
+        } }
+        val slider = compose.onNodeWithTag("floor-slider", useUnmergedTree = true)
+        val thumb = compose.onNodeWithTag("liquid-slider-thumb", useUnmergedTree = true)
+        val bounds = slider.fetchSemanticsNode().boundsInRoot
+        val pressedHalf = thumb.fetchSemanticsNode().boundsInRoot.width * .75f
+        val startX = thumb.fetchSemanticsNode().boundsInRoot.center.x
+        val endX = bounds.right - pressedHalf
+
+        compose.mainClock.autoAdvance = false
+        try {
+            slider.performTouchInput { click(Offset(width - 1f, centerY)) }
+            val positions = mutableListOf<Float>()
+            repeat(16) {
+                frame()
+                positions += thumb.fetchSemanticsNode().boundsInRoot.center.x
+            }
+            compose.runOnIdle { assertEquals("点击末端的选中楼层应立即更新", "5", raw) }
+            assertTrue("端点点击应经过中间位置而不是瞬移：$positions",
+                positions.any { it > startX + 1f && it < endX - 1f })
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+        compose.waitForIdle()
+        assertEquals(endX, thumb.fetchSemanticsNode().boundsInRoot.center.x, 2f)
+    }
+
     @Test fun aSmallMoveWithinOneFloorStillMovesTheRenderedSlider() {
         var raw by mutableStateOf("3")
         compose.setContent { KudoTheme(DisplaySettings(theme = ThemeMode.DARK)) {
