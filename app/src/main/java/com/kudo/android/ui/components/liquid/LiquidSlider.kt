@@ -141,7 +141,11 @@ internal fun LiquidSlider(
                     if (revision != handledRevision) {
                         handledRevision = revision
                         dampedDragAnimation.animatePressedValue(target)
-                    } else if (dampedDragAnimation.targetValue != target) dampedDragAnimation.updateValue(target)
+                    } else if (dampedDragAnimation.targetValue != target) {
+                        // External selection (track click, text input, accessibility action)
+                        // settles with the same spring instead of snapping across the track.
+                        dampedDragAnimation.animatePressedValue(target)
+                    }
                 }
         }
 
@@ -152,8 +156,6 @@ internal fun LiquidSlider(
                     val delta = span * fraction
                     val targetValue = (if (isLtr) valueRange.start + delta
                         else valueRange.endInclusive - delta).coerceIn(valueRange)
-                    settleRevision++
-                    dampedDragAnimation.animateToValue(normalize(targetValue))
                     latestChange(targetValue)
                 }
             }
