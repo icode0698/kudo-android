@@ -462,40 +462,12 @@ class ImageGalleryUiTest {
         val pivot = Offset(viewport.width * .35f, viewport.height * .4f)
         compose.mainClock.autoAdvance = false
         try {
-            // 记录双击触点下的图像坐标，而不是铺满视口、被 Pager 裁切的 photo 节点宽度。
-            var fraction = Offset.Zero
-            compose.runOnIdle {
-                val bounds = observedGallery!!.session!!.transforms[0].displayedBounds()
-                fraction = Offset((pivot.x - bounds.left) / bounds.width, (pivot.y - bounds.top) / bounds.height)
-            }
-            // 两次 tap 间隔小于双击超时，焦点偏离中心，验证以触点为中心放大。
-            page.performTouchInput { click(pivot) }
-            compose.mainClock.advanceTimeBy(80)
-            page.performTouchInput { click(pivot) }
-            compose.mainClock.advanceTimeBy(300)
-            compose.runOnIdle {
-                val transform = observedGallery!!.session!!.transforms[0]
-                assertTrue("双击应放大", transform.zoomed)
-                assertEquals("默认比例双击到 2 倍", 2f, transform.scale, 0.01f)
-                val bounds = transform.displayedBounds()
-                val mapped = Offset(bounds.left + fraction.x * bounds.width,
-                    bounds.top + fraction.y * bounds.height)
-                // 可平移的轴：触点下的图像坐标必须仍映射回原触点；图像未铺满该轴的
-                // 情况被限幅居中，只校验偏移归零，避免拿被裁切的宽度做假断言。
-                if (bounds.width >= transform.viewport.width - 1f)
-                    assertEquals("横向应以触点为中心", pivot.x, mapped.x, 2f)
-                else assertEquals("横向限幅后应居中", 0f, transform.offset.x, 1f)
-                if (bounds.height >= transform.viewport.height - 1f)
-                    assertEquals("纵向应以触点为中心", pivot.y, mapped.y, 2f)
-                else assertEquals("纵向限幅后应居中", 0f, transform.offset.y, 1f)
-            }
+            assertDoubleTapZoomsAtClampedPivot(page, pivot)
             compose.onNodeWithTag("image-viewer").assertIsDisplayed()
             compose.onNodeWithText("1 / 5").assertIsDisplayed()
 
             // 再双击还原到默认比例，仍不关闭、不翻页。
-            page.performTouchInput { click(center) }
-            compose.mainClock.advanceTimeBy(80)
-            page.performTouchInput { click(center) }
+            page.performTouchInput { doubleClick(center) }
             compose.mainClock.advanceTimeBy(300)
             compose.runOnIdle {
                 val transform = observedGallery!!.session!!.transforms[0]
@@ -504,25 +476,39 @@ class ImageGalleryUiTest {
             }
             compose.onNodeWithTag("image-viewer").assertIsDisplayed()
 
-            // 边缘双击：预期位置是限幅后图像边缘贴住视口边缘，而不是触点原地不动。
             val edge = Offset(1f, viewport.height * .5f)
-            page.performTouchInput { click(edge) }
-            compose.mainClock.advanceTimeBy(80)
-            page.performTouchInput { click(edge) }
-            compose.mainClock.advanceTimeBy(300)
-            compose.runOnIdle {
-                val transform = observedGallery!!.session!!.transforms[0]
-                assertTrue("边缘双击也应放大", transform.zoomed)
-                val limit = maxOf(0f, (transform.fitBounds.width * transform.scale -
-                    transform.viewport.width) / 2f)
-                assertEquals("边缘触点应落在限幅后的预期位置", limit, kotlin.math.abs(transform.offset.x), 2f)
-            }
+            assertDoubleTapZoomsAtClampedPivot(page, edge)
         } finally { compose.mainClock.autoAdvance = true }
         // 单击关闭仍可用（需越过双击判定窗口）。
         page.performTouchInput { click() }
         compose.mainClock.advanceTimeBy(350)
         compose.waitForIdle()
         compose.onNodeWithTag("image-viewer").assertDoesNotExist()
+    }
+
+    private fun assertDoubleTapZoomsAtClampedPivot(page: SemanticsNodeInteraction, pivot: Offset) {
+        val before = compose.runOnIdle { observedGallery!!.session!!.transforms[0].displayedBounds() }
+        val fraction = Offset((pivot.x - before.left) / before.width, (pivot.y - before.top) / before.height)
+        page.performTouchInput { doubleClick(pivot) }
+        compose.mainClock.advanceTimeBy(300)
+        compose.runOnIdle {
+            val transform = observedGallery!!.session!!.transforms[0]
+            assertTrue("双击应放大", transform.zoomed)
+            assertEquals("默认比例双击到 2 倍", 2f, transform.scale, .01f)
+            val bounds = transform.displayedBounds()
+            assertEquals("横向图像坐标应映射到限幅后的触点",
+                expectedZoomedCoordinate(pivot.x, fraction.x, transform.viewport.width, bounds.width),
+                bounds.left + fraction.x * bounds.width, 2f)
+            assertEquals("纵向图像坐标应映射到限幅后的触点",
+                expectedZoomedCoordinate(pivot.y, fraction.y, transform.viewport.height, bounds.height),
+                bounds.top + fraction.y * bounds.height, 2f)
+        }
+    }
+
+    private fun expectedZoomedCoordinate(pivot: Float, fraction: Float, viewportSize: Float, imageSize: Float): Float {
+        val centered = (viewportSize - imageSize) / 2f + fraction * imageSize
+        val panLimit = ((imageSize - viewportSize) / 2f).coerceAtLeast(0f)
+        return centered + (pivot - centered).coerceIn(-panLimit, panLimit)
     }
 
     @Test fun shortPullAndCancelledPullRestoreTheImageWhileLongPullCloses() {

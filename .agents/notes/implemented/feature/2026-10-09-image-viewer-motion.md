@@ -28,7 +28,7 @@ GalleryTransformState 管理图片 Fit 矩形、缩放和平移；没有触点�
 
 2026-12-10：增加双击切换缩放。`GalleryTransformState.toggleZoom(pivot, animate)` 复用既有 `constrained()` 限幅和 `resetZoom()` 顶部对齐语义：未放大时以触点为焦点用 240ms 动画放大到 `defaultScale * 2f`（受 `maxScale` 约束），已放大时动画回到 `defaultScale` 后 `resetZoom()`；`userTransformed` 在动画前置位，避免迟到尺寸把缩放清掉。动效关闭时一步到位。`GalleryImagePage` 的 `detectTapGestures` 补 `onDoubleTap`，位置直接作为 pivot（Box 与 viewport 同坐标系），`zooming` Job 纳入新触点和销毁时取消。原两条自定义动作保留。
 
-2026-12-14（PR #14 作者 review）：`Animatable.animateTo` 回调改为无参 lambda + `val fraction = value`（原 `{ fraction -> }` 导致 `compileDebugKotlin` 失败）。双击用例不再比较铺满视口且被 Pager 裁切的 `gallery-photo` 节点宽度：先记录触点下的图像坐标，放大后按可平移轴验证该坐标仍映射回原触点；图像未铺满该轴时断言偏移限幅归零；另补边缘双击断言 `offset.x` 落在 `fitBounds.width × scale` 相对视口的限幅极值。`stateDescription` 去掉操作提示，只播报缩放状态（`"已放大 X 倍"` / `"未放大"`）——TalkBack 双击会触发节点 `onClick` 即关闭图片，提示"双击还原"是误导；放大/还原继续由 `放大图片`/`还原图片` 两条自定义操作承担，并新增断言状态说明不含"双击"且两条操作仍在。两处图片测试的状态说明断言同步更新。本机无 Android SDK，改动待 CI/真机验证；读屏实际播报未验收。
+（PR #14）双击测试读取 `displayedBounds()`，先记录触点对应的图像坐标，再用放大后的图像尺寸计算两轴各自能到达的屏幕位置。图像比视口宽或高时，触点仍可能超出允许的平移范围。例如 600×800 视口内的 4:3 图放大到 2 倍后，纵向可平移 50 像素，纵向触点从 320 像素映射到 290 像素。偏心与贴边的用例都按限幅后的位置断言。TalkBack 双击触发节点的关闭动作，`stateDescription` 只播报当前缩放状态，放大和还原由两条自定义动作提供。测试覆盖动作是否仍可用，实际双击与读屏播报待实机验证。
 
 ## Alternatives considered
 
