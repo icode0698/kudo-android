@@ -8,8 +8,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
@@ -215,14 +218,62 @@ class FloorSelectorMotionUiTest {
         }
     }
 
+    @Test fun fillAndRailNeverShowOutsideTheThumbAtRangeEnds() {
+        var value by mutableFloatStateOf(0f)
+        var density = Density(1f)
+        compose.setContent {
+            density = LocalDensity.current
+            KudoTheme(DisplaySettings(theme = ThemeMode.DARK)) {
+                val backdrop = rememberLayerBackdrop()
+                Box(Modifier.fillMaxSize().background(Color.Black).layerBackdrop(backdrop), contentAlignment = Alignment.Center) {
+                    LiquidSlider(
+                        value = { value },
+                        onValueChange = { value = it },
+                        valueRange = 0f..100f,
+                        backdrop = backdrop,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(48.dp)
+                            .testTag("range-end-slider"),
+                    )
+                }
+            }
+        }
+        val slider = compose.onNodeWithTag("range-end-slider")
+        val thumb = compose.onNodeWithTag("liquid-slider-thumb", useUnmergedTree = true)
+        val tolerance = with(density) { 2.dp.toPx() }
+
+        compose.runOnIdle { value = 0f }
+        compose.waitForIdle()
+        val minYellow = yellowColumns(slider.captureToImage().toPixelMap())
+        assertTrue("最小位置不应露出黄色填充：$minYellow", minYellow.isEmpty())
+
+        compose.runOnIdle { value = 100f }
+        compose.waitForIdle()
+        val maxPixels = slider.captureToImage().toPixelMap()
+        assertTrue("最大位置应有黄色填充", yellowColumns(maxPixels).isNotEmpty())
+        val bounds = slider.fetchSemanticsNode().boundsInRoot
+        val thumbRight = thumb.fetchSemanticsNode().boundsInRoot.right - bounds.left
+        val leaked = (0 until maxPixels.width).filter { x ->
+            x > thumbRight + tolerance && (0 until maxPixels.height).any { y ->
+                val color = maxPixels[x, y]
+                color.red > .12f && color.green > .12f && color.blue > .12f
+            }
+        }
+        assertTrue("最大位置拇指右侧不应再露出轨道：$leaked", leaked.isEmpty())
+    }
+
+    private fun yellowColumns(pixels: PixelMap): List<Int> {
+        val center = pixels.height / 2
+        return (0 until pixels.width).filter { x ->
+            (center - 2..center + 2).any { y -> isYellow(pixels[x, y]) }
+        }
+    }
+
+    private fun isYellow(color: Color) =
+        color.red > .85f && color.green in .4f.. .85f && color.blue < .3f
+
     private fun yellowEdge(slider: SemanticsNodeInteraction): Int {
         val pixels = slider.captureToImage().toPixelMap()
-        return (0 until pixels.width).lastOrNull { x ->
-            (pixels.height / 2 - 2..pixels.height / 2 + 2).any { y ->
-                val color = pixels[x, y]
-                color.red > .85f && color.green in .4f.. .85f && color.blue < .3f
-            }
-        } ?: error("黄色轨道应可见")
+        return yellowColumns(pixels).lastOrNull() ?: error("黄色轨道应可见")
     }
 
     private fun frame() { compose.mainClock.advanceTimeByFrame(); SystemClock.sleep(16) }
