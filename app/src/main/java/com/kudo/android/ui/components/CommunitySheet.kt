@@ -68,7 +68,7 @@ internal fun CommunitySheet(
     var expandJob by remember { mutableStateOf<Job?>(null) }
     var downDrag by remember { mutableFloatStateOf(0f) }
     var availableHeight by remember { mutableFloatStateOf(0f) }
-    // 静止态面板实测高度。进入动画与内容加载期间会变化，首次上滑时定型；之后面板高度恒为终值。
+    // 静止态面板实测高度。入场动画与内容加载期间会变化，首次手势当帧定型；之后面板高度恒为终值。
     var restPanelPx by remember { mutableFloatStateOf(0f) }
     var pinned by remember { mutableStateOf(false) }
     val gestureThreshold = with(density) { 40.dp.toPx() }
@@ -77,6 +77,8 @@ internal fun CommunitySheet(
     // 展开完成与到顶都由行程派生，交接帧不再写 expanded 标志。
     // 前者用于下滑关闭判定（即使面板已被拖离顶部仍保持展开态语义），后者用于列表滚动交接。
     fun fullyExpanded(): Boolean = expandable && pinned && panelExpand >= expandLimitPx()
+    // 行程已撑开但没有到顶：此时下拉先退回行程，退到折叠位置后才转成下拉关闭。
+    fun partiallyExpanded(): Boolean = expandable && pinned && panelExpand > 0f && panelExpand < expandLimitPx()
     val currentDismiss by rememberUpdatedState(dismiss)
     val canDismiss by rememberUpdatedState(dismissEnabled && visibility.targetState)
     val light = MaterialTheme.colorScheme.surface.luminance() > 0.5f
@@ -94,21 +96,24 @@ internal fun CommunitySheet(
         offset = (offset + delta).coerceIn(0f, panelHeight)
         return offset - old
     }
-    /** 返回本次真正用于展开的上滑量；未消费的部分由 onPreScroll 当帧透传给内容区。 */
-    fun dragExpand(delta: Float): Float {
+    /** 展开行程的唯一写入口：正数撑开、负数退回，返回本次真正写入的行程量。
+     *  进入动画期间与几何未定型时返回传入量，按「已消费但不写入」冻结内容区与把手。 */
+    fun dragExpand(travel: Float): Float {
         if (!expandable || offset > 0f) return 0f
         // 进入动画未结束时不改任何几何量：slideIn 按面板尺寸取样，期间改高度会让窗口重播弹出。
         // 只冻结内容区，手势量不入账也不透传，动画结束后没有需要作废的累积量。
-        if (!visibility.isIdle) return delta
+        if (!visibility.isIdle) return travel
         expandJob?.cancel()
         expandJob = null
-        // 几何定型已提前到进入动画结束后的 LaunchedEffect（见下方），首次上滑与
-        // 「下滑归位后再上滑」从此共用同一条已定型的布局路径。这里只做防御：
-        // 极早期尚未定型时冻结内容区，不写入任何几何量。
-        if (!pinned) return delta
-        val limit = expandLimitPx()
+        // 几何定型放在首次手势当帧，而不是进入动画结束后的静止帧：
+        // 回复可能晚于入场动画才加载完，提前定型会把占位内容的高度锁死，
+        // 同时移除 animateContentSize，面板就停在过矮的高度。
+        // 这个时点仍在进入动画之后，slideIn 按 maxHeight 取样，不会重播。
+        if (!pinned && restPanelPx > 0f) pinned = true
+        // 极早期尚未定型（内容还没测量出高度）时冻结内容区，不写入任何几何量。
+        if (!pinned) return travel
         val before = panelExpand
-        panelExpand = (panelExpand + delta).coerceIn(0f, limit)
+        panelExpand = (panelExpand + travel).coerceIn(0f, expandLimitPx())
         // 到顶只靠 coerceIn 截断：交接帧不再写 expanded/expandDrag、不再起 spring。
         // 这样首次到顶与「下滑归位后继续上滑」都是单浮点钳位，余量由同一嵌套滚动派发交给内容区。
         return panelExpand - before
@@ -162,13 +167,24 @@ internal fun CommunitySheet(
         }
         override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
             if (source != NestedScrollSource.UserInput || available.y <= 0f) return Offset.Zero
-            val consumed = drag(available.y)
-            if (fullyExpanded()) downDrag += consumed
-            return Offset(0f, consumed)
+            // 展开途中下拉：先退回展开行程，退到折叠位置后才累计下拉关闭——与把手共用同一条规则。
+            // 此前这一支直接 drag()，offset>0 会让抬手的展开回弹条件失效，面板停在半开位置。
+            if (partiallyExpanded()) {
+                val retracted = -dragExpand(-available.y)
+                val rest = available.y - retracted
+                if (rest <= 0f) return Offset(0f, retracted)
+                val moved = drag(rest)
+                return Offset(0f, retracted + moved)
+            }
+            val moved = drag(available.y)
+            if (fullyExpanded()) downDrag += moved
+            return Offset(0f, moved)
         }
         override suspend fun onPreFling(available: Velocity): Velocity {
             if (expandable && pinned && panelExpand > expandStart && !fullyExpanded()) {
-                settleExpand(); return Velocity(0f, available.y)
+                // 下降方向起手时收回折叠，而不是按位移阈值继续展开——与 onPostScroll 的退回规则一致
+                if (available.y > 0f) animatePanel(expandStart) else settleExpand()
+                return Velocity(0f, available.y)
             }
             if (fullyExpanded() && downDrag > 0f) { settleExpandedDismiss(); return Velocity(0f, available.y) }
             if (offset <= 0f) return Velocity.Zero
@@ -177,7 +193,8 @@ internal fun CommunitySheet(
         }
         override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
             if (expandable && pinned && panelExpand > expandStart && !fullyExpanded()) {
-                settleExpand(); return Velocity(0f, available.y)
+                if (available.y > 0f) animatePanel(expandStart) else settleExpand()
+                return Velocity(0f, available.y)
             }
             if (fullyExpanded() && downDrag > 0f) { settleExpandedDismiss(); return Velocity(0f, available.y) }
             if (offset <= 0f) return Velocity.Zero
@@ -193,18 +210,11 @@ internal fun CommunitySheet(
             downDrag = 0f; restPanelPx = 0f; pinned = false
         }
     }
-    // 几何定型从「首次上滑第一帧」提前到「进入动画结束后的首个静止帧」：
-    // pinned 置位后，面板高度恒 expandedHeight、内容 Column fill=true、LazyColumn
-    // 高度上限一次给到终值。这样首次上滑与「到顶→下滑→归位→再上滑」面对的是同一套
-    // 已定型的布局，交接帧不再伴随 heightIn 重测 —— 这是此前八轮都没碰过的结构差异。
-    // 折叠视觉不变：面板高度变 expandedHeight 的同时 .offset 补上 expandLimit，
-    // 顶部仍停在 maxHeight - restPanelPx，用户看到的折叠位置逐像素一致。
-    LaunchedEffect(expandable, visibility.isIdle, visibility.targetState, restPanelPx) {
-        if (expandable && visibility.isIdle && visibility.targetState && restPanelPx > 0f && !pinned) {
-            expandStart = 0f
-            pinned = true
-        }
-    }
+    // 几何定型（pinned）改由首次手势当帧触发，见 dragExpand。
+    // 用户还没起手时面板保持折叠态按内容自适应、animateContentSize 保持启用，
+    // 晚到的回复不会因为「入场动画结束即定型」而停在占位高度上。
+    // 定型后折叠视觉不变：面板高度变 expandedHeight 的同时 .offset 补上 expandLimit，
+    // 顶部仍停在 maxHeight - restPanelPx，用户看到的折叠位置逐像素一致；且此后整段手势不再改布局。
     AnimatedVisibility(visibility, modifier.fillMaxSize(), enter = fadeIn(tween(180)), exit = fadeOut(tween(180))) {
         LaunchedEffect(visibility.targetState) { if (visibility.targetState) focus.requestFocus() }
         BoxWithConstraints(Modifier.fillMaxSize().imePadding()) {
@@ -213,7 +223,7 @@ internal fun CommunitySheet(
             val collapsedHeight = (maxHeight - safe.calculateTopPadding() - 12.dp).coerceAtLeast(48.dp) * maxHeightFraction
             val expandedHeight = if (expandable && expandedTopInset != Dp.Unspecified)
                 (maxHeight - expandedTopInset).coerceAtLeast(48.dp) else collapsedHeight
-            // 面板高度只有两个值：折叠态按内容自适应，首次上滑定型后恒为 expandedHeight。
+            // 面板高度只有两个值：折叠态按内容自适应，首次手势定型后恒为 expandedHeight。
             // 跟手的 0→limit 全由合成层 translationY 表达，绝不逐帧改 heightIn：
             // 布局与 backdrop 采样源整段手势不变，这是消除逐帧卡顿的关键。
             val growing = expandable && pinned
@@ -259,14 +269,24 @@ internal fun CommunitySheet(
                 .semantics { dialog(); paneTitle = title }.testTag("liquid-action-sheet")) {
                 Box(Modifier.fillMaxWidth().height(32.dp).testTag("sheet-drag-handle")
                     .draggable(rememberDraggableState { delta ->
-                        if (expandable && offset <= 0f && delta < 0f && panelExpand < expandLimitPx()) dragExpand(-delta)
-                        else {
-                            // 与内容区 onPreScroll 对称：展开态一旦上滑，作废之前攒的下滑累计量
+                        // 与内容区嵌套滚动共用同一条规则：上滑撑开行程，
+                        // 展开途中下滑先退回行程，退到折叠位置后才把余量转成下拉关闭。
+                        // 此前反向量直接落到 drag()，offset>0 会让抬手的展开回弹条件失效，
+                        // 行程留在半开位置、面板卡在中间高度。
+                        if (expandable && offset <= 0f && partiallyExpanded()) {
+                            // 方向反转时清掉上一次下滑的累计量，避免抬手后误判为下滑关闭
+                            if (delta < 0f) downDrag = 0f
+                            val retracted = -dragExpand(-delta)
+                            val rest = delta - retracted
+                            if (rest > 0f) drag(rest)
+                        } else {
                             if (fullyExpanded()) {
                                 if (delta > 0f) downDrag += delta
                                 else if (delta < 0f) downDrag = 0f
                             }
-                            drag(delta)
+                            // 折叠态上滑撑开行程；到顶与展开态仍走 drag()，下滑直关语义不变
+                            if (expandable && offset <= 0f && delta < 0f) dragExpand(-delta)
+                            else drag(delta)
                         }
                     }, Orientation.Vertical, enabled = dismissEnabled,
                         onDragStarted = { settling?.cancel(); expandJob?.cancel(); expandJob = null },

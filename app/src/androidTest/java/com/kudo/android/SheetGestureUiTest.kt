@@ -127,10 +127,9 @@ class SheetGestureUiTest {
         assertTrue(state.firstVisibleItemIndex * 1000 + state.firstVisibleItemScrollOffset > scrollAtReach)
     }
 
-    @Test fun expandableSheetPinsGeometryWhileIdleBeforeFirstGesture() {
+    @Test fun expandableSheetDefersGeometryPinningUntilFirstGesture() {
         val visibility = MutableTransitionState(true)
         var growth = 0.dp
-        var listTopPx = 0f
         compose.setContent { KudoTheme(DisplaySettings()) {
             CommunitySheet(visibility, "长回复", { visibility.targetState = false },
                 expandable = true, expandedTopInset = 64.dp, animateContentHeight = true) {
@@ -142,24 +141,72 @@ class SheetGestureUiTest {
             }
         } }
         val sheet = compose.onNodeWithTag("liquid-action-sheet")
-        // 关键回归点：首次手势之前、进入动画结束后，几何就必须已定型。
-        // LocalSheetExpandGrowth 一次给到终值（>0），说明 pinned 在进入动画结束时
-        // 已置位，而不是拖到首次上滑第一帧才触发 —— 后者正是首次到顶停顿的结构根因。
+        // 用户还没起手不能定型：入场动画结束后才加载完的回复，折叠高度要能继续跟随内容。
+        // 此前 pin 在 isIdle 的静止帧就置位，占位内容的高度会被锁死，顺带关掉 animateContentSize。
         compose.waitForIdle()
-        compose.runOnIdle { assertTrue("geometry should pin while idle, growth=$growth", growth > 0.dp) }
-        listTopPx = sheet.fetchSemanticsNode().boundsInRoot.top
-        // 定型只改布局尺寸、不改变折叠视觉位置，面板仍停在原处。
-        compose.waitForIdle()
-        assertEquals(listTopPx, sheet.fetchSemanticsNode().boundsInRoot.top, 2f)
-        // 定型后首次上滑：到顶当帧列表必须接续滚动，无停顿。
+        compose.runOnIdle { assertEquals(0.dp, growth) }
+        val idleTop = sheet.fetchSemanticsNode().boundsInRoot.top
+        // 首次手势当帧定型，此后整段手势不再改布局。
         compose.onNodeWithTag("expand-list").performTouchInput {
             down(center)
-            repeat(20) { moveBy(Offset(0f, -80f)); advanceEventTime(16) }
-            repeat(4) { moveBy(Offset(0f, -80f)); advanceEventTime(16) }
-            up()
+            repeat(4) { moveBy(Offset(0f, -60f)); advanceEventTime(16) }
         }
         compose.waitForIdle()
-        assertTrue(sheet.fetchSemanticsNode().boundsInRoot.top < listTopPx - 10f)
+        compose.runOnIdle { assertTrue("geometry should pin on the first gesture, growth=$growth", growth > 0.dp) }
+        compose.onNodeWithTag("expand-list").performTouchInput { up() }
+        compose.waitForIdle()
+        // 定型只改布局尺寸、不改变折叠视觉位置；上滑已经把行程撑开。
+        assertTrue(sheet.fetchSemanticsNode().boundsInRoot.top < idleTop - 10f)
+    }
+
+    @Test fun expandableSheetCollapsedHeightFollowsRepliesLoadedAfterEnter() {
+        val visibility = MutableTransitionState(true)
+        var count by mutableStateOf(2)
+        var growth = 0.dp
+        compose.setContent { KudoTheme(DisplaySettings()) {
+            CommunitySheet(visibility, "长回复", { visibility.targetState = false },
+                expandable = true, expandedTopInset = 64.dp, animateContentHeight = true) {
+                growth = LocalSheetExpandGrowth.current
+                Column(Modifier.fillMaxWidth()) {
+                    repeat(count) { Text("回复 $it", Modifier.fillMaxWidth().height(48.dp)) }
+                }
+            }
+        } }
+        val sheet = compose.onNodeWithTag("liquid-action-sheet")
+        compose.waitForIdle()
+        val topBefore = sheet.fetchSemanticsNode().boundsInRoot.top
+        // 回复在入场动画结束后才加载完：折叠高度必须继续跟着内容长，而不是停在占位高度。
+        compose.runOnIdle { count = 12 }
+        compose.waitForIdle()
+        val topAfter = sheet.fetchSemanticsNode().boundsInRoot.top
+        compose.runOnIdle { assertEquals(0.dp, growth) }
+        assertTrue("collapsed sheet must grow with late content: $topBefore -> $topAfter", topAfter < topBefore - 8f)
+    }
+
+    @Test fun expandableSheetHandleRetractsTravelBeforeDraggingDown() {
+        val visibility = MutableTransitionState(true)
+        compose.setContent { KudoTheme(DisplaySettings()) {
+            CommunitySheet(visibility, "长回复", { visibility.targetState = false },
+                expandable = true, expandedTopInset = 64.dp, animateContentHeight = true) {
+                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp)) {
+                    items(80) { Text("回复 $it", Modifier.fillMaxWidth().height(48.dp)) }
+                }
+            }
+        } }
+        val sheet = compose.onNodeWithTag("liquid-action-sheet")
+        val handle = compose.onNodeWithTag("sheet-drag-handle")
+        compose.waitForIdle()
+        val collapsedTop = sheet.fetchSemanticsNode().boundsInRoot.top
+        // 从把手上拖不到 40dp 阈值，再稍微往下拖一点后松手：
+        // 下拉必须先退回展开行程，整块面板回到折叠位置，不能停在半开高度。
+        handle.performTouchInput {
+            down(center)
+            moveBy(Offset(0f, -30f)); advanceEventTime(200)
+            moveBy(Offset(0f, 12f)); advanceEventTime(200)
+        }
+        handle.performTouchInput { up() }
+        compose.waitForIdle()
+        assertEquals(collapsedTop, sheet.fetchSemanticsNode().boundsInRoot.top, 2f)
     }
 
     @Test fun shortWindowKeepsCancelReachableAndBusySheetCannotBeDismissed() {
