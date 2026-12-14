@@ -26,28 +26,31 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
 import com.kudo.android.data.Category
 import com.kudo.android.data.CommunityDirectory
-import com.kudo.android.data.CommunityDirectoryState
 import com.kudo.android.data.CommunityRepository
 import com.kudo.android.data.DiscourseClient
 import com.kudo.android.data.DisplaySettings
 import com.kudo.android.data.DirectoryTag
-import com.kudo.android.data.FeedState
+import com.kudo.android.data.GlassMode
 import com.kudo.android.data.Member
 import com.kudo.android.data.Post
 import com.kudo.android.data.Topic
 import com.kudo.android.data.TopicDetail
 import com.kudo.android.data.TopicListStyle
-import com.kudo.android.data.TopicState
 import com.kudo.android.data.TopicTag
 import com.kudo.android.ui.account.CommunityDirectoryScreen
+import com.kudo.android.ui.account.CommunityDirectoryState
 import com.kudo.android.ui.account.ProfileScreen
 import com.kudo.android.ui.components.LocalTabNavigationStore
 import com.kudo.android.ui.components.TabNavigationStore
 import com.kudo.android.ui.feed.FeedPage
+import com.kudo.android.ui.feed.FeedState
 import com.kudo.android.ui.theme.KudoTheme
 import com.kudo.android.ui.topic.ThreadPreviewPost
+import com.kudo.android.ui.topic.TopicBottomBar
 import com.kudo.android.ui.topic.TopicTopBar
 import com.kudo.android.ui.topic.TopicPost
+import com.kudo.android.ui.topic.TopicState
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -213,6 +216,25 @@ class PrReviewRegressionUiTest {
         compose.runOnIdle { canBoost = true }
         val withPermission = icon.inkScore()
         assertTrue("无权 Boost 应更淡：$withoutPermission < $withPermission", withoutPermission < withPermission)
+    }
+
+    // 13-4: 主帖请求进行中，底栏 Boost 图标应随 busy 变淡。
+    @Test fun bottomBoostIconDimsWhileOriginalPostRequestIsRunning() {
+        val author = Member(8, "author", "作者", "", avatarDetailsLoaded = true)
+        val post = Post(42, 1, author, "<p>主帖</p>", "2026-10-18T01:00:00Z", 0, false, null, null, true,
+            canBoost = true)
+        val detail = TopicDetail(1, "测试话题", 1, listOf(post), listOf(post.id), false)
+        var busy by mutableStateOf(false)
+        compose.setContent { KudoTheme(DisplaySettings()) {
+            val state = TopicState(detail, false, viewerId = 99, busy = if (busy) setOf(post.id) else emptySet())
+            TopicBottomBar(state, rememberLayerBackdrop(), GlassMode.TRANSLUCENT, true, {}, {}, {}, {}, {},
+                visuallyEnabled = true)
+        } }
+        val icon = compose.onNodeWithContentDescription("Boost 主帖", useUnmergedTree = true)
+        val whenIdle = icon.inkScore()
+        compose.runOnIdle { busy = true }
+        val whileBusy = icon.inkScore()
+        assertTrue("主帖请求进行中应变淡：$whileBusy < $whenIdle", whileBusy < whenIdle)
     }
 
     // 13-2: 加载中返回键仍能点，亮度不应随全页 loading 调暗。
