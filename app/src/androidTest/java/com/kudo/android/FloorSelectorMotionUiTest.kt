@@ -271,12 +271,22 @@ class FloorSelectorMotionUiTest {
         val slider = compose.onNodeWithTag("range-end-slider")
         val thumb = compose.onNodeWithTag("liquid-slider-thumb", useUnmergedTree = true)
         val fill = compose.onNodeWithTag("liquid-slider-fill", useUnmergedTree = true)
+        val rail = compose.onNodeWithTag("liquid-slider-rail", useUnmergedTree = true)
         val tolerance = with(density) { 2.dp.toPx() }
 
         compose.runOnIdle { value = 0f }
         compose.waitForIdle()
         val minYellow = yellowColumns(slider.captureToImage().toPixelMap())
         assertTrue("最小位置不应露出黄色填充：$minYellow", minYellow.isEmpty())
+        // Rail and fill must start at the same x. A wider rail leaves a grey stub outside
+        // the fill that only the resting thumb could hide, and the thumb stops hiding it
+        // while pressed (it turns into transparent glass) and while a settle squeezes it.
+        assertEquals(
+            "最小位置灰轨与填充应同起点，不留拇指中心外侧的灰轨",
+            rail.fetchSemanticsNode().boundsInRoot.left,
+            fill.fetchSemanticsNode().boundsInRoot.left,
+            tolerance
+        )
 
         compose.runOnIdle { value = 100f }
         compose.waitForIdle()
@@ -289,6 +299,12 @@ class FloorSelectorMotionUiTest {
         assertEquals(
             "最大位置黄色填充终点应落在拇指中心",
             thumbBounds.center.x, fillEnd, tolerance
+        )
+        assertEquals(
+            "最大位置灰轨与填充应同终点",
+            rail.fetchSemanticsNode().boundsInRoot.right,
+            fillEnd,
+            tolerance
         )
         val thumbRight = thumbBounds.right - bounds.left
         val leaked = (0 until maxPixels.width).filter { x ->

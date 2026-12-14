@@ -4,7 +4,7 @@
  * https://github.com/Kyant0/AndroidLiquidGlass
  * Changes: package/internal visibility, theme accent, enabled state,
  * full-height tap target, current callbacks and single-value range handling,
- * endpoint thumb kept fully inside the track.
+ * endpoint thumb centred on the track ends with rail and fill on one span.
  * Full license: app/src/main/assets/licenses/backdrop-demo-LICENSE.txt
  */
 package com.kudo.android.ui.components.liquid
@@ -94,13 +94,11 @@ internal fun LiquidSlider(
         val thumbWidthPx = with(density) { thumbWidth.roundToPx() }
         val pressedHalf = thumbWidthPx * pressedScale / 2f
         val effectiveTrack = (trackWidth - 2f * pressedHalf).coerceAtLeast(1f)
-        // At rest the thumb is narrower than the pressed envelope, so its centre at
-        // either range end sits railInset inside the track. Draw the grey rail over
-        // that inset range so both ends are covered by the resting thumb.
-        val railInset = with(density) { (pressedHalf - thumbWidthPx / 2f).coerceAtLeast(0f).toDp() }
-        // Yellow fill spans the thumb centre's travel instead: from pressedHalf to
-        // trackWidth - pressedHalf, so at 0/1 the fill ends sit exactly under the
-        // thumb centre rather than on its outer edge.
+        // Rail and fill share one span: the thumb centre's travel, from pressedHalf to
+        // trackWidth - pressedHalf. At 0/1 both end exactly under the thumb centre, so
+        // no rail is ever left outside the fill. Keeping the rail on a wider span would
+        // rely on the thumb hiding it, which fails while pressed (the thumb turns into
+        // transparent glass) and while it is squeezed during a settle fling.
         val fillInset = with(density) { pressedHalf.toDp() }
         val latestEffectiveTrack by rememberUpdatedState(effectiveTrack)
         val latestPressedHalf by rememberUpdatedState(pressedHalf)
@@ -166,12 +164,13 @@ internal fun LiquidSlider(
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = railInset)
+                    .padding(horizontal = fillInset)
                     .height(6f.dp),
                 contentAlignment = Alignment.CenterStart
             ) {
                 Box(
                     Modifier
+                        .testTag("liquid-slider-rail")
                         .clip(Capsule())
                         .background(trackColor)
                         .fillMaxSize()
