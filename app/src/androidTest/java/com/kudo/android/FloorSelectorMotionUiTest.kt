@@ -283,6 +283,12 @@ class FloorSelectorMotionUiTest {
         assertTrue("最大位置应有黄色填充", yellowColumns(maxPixels).isNotEmpty())
         val bounds = slider.fetchSemanticsNode().boundsInRoot
         val thumbRight = thumb.fetchSemanticsNode().boundsInRoot.right - bounds.left
+        val thumbCenter = thumb.fetchSemanticsNode().boundsInRoot.center.x - bounds.left
+        val yellowEnd = yellowColumns(maxPixels).last()
+        assertEquals(
+            "最大位置黄色填充终点应落在拇指中心：thumb=$thumbCenter yellowEnd=$yellowEnd",
+            thumbCenter, yellowEnd.toFloat(), tolerance
+        )
         val leaked = (0 until maxPixels.width).filter { x ->
             x > thumbRight + tolerance && (0 until maxPixels.height).any { y ->
                 val color = maxPixels[x, y]

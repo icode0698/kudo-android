@@ -95,10 +95,13 @@ internal fun LiquidSlider(
         val pressedHalf = thumbWidthPx * pressedScale / 2f
         val effectiveTrack = (trackWidth - 2f * pressedHalf).coerceAtLeast(1f)
         // At rest the thumb is narrower than the pressed envelope, so its centre at
-        // either range end sits railInset inside the track. Draw the rail and the
-        // yellow fill over that same inset range so the fill is empty at the start
-        // and ends exactly on the resting thumb's outer edge at the end.
+        // either range end sits railInset inside the track. Draw the grey rail over
+        // that inset range so both ends are covered by the resting thumb.
         val railInset = with(density) { (pressedHalf - thumbWidthPx / 2f).coerceAtLeast(0f).toDp() }
+        // Yellow fill spans the thumb centre's travel instead: from pressedHalf to
+        // trackWidth - pressedHalf, so at 0/1 the fill ends sit exactly under the
+        // thumb centre rather than on its outer edge.
+        val fillInset = with(density) { pressedHalf.toDp() }
         val latestEffectiveTrack by rememberUpdatedState(effectiveTrack)
         val latestPressedHalf by rememberUpdatedState(pressedHalf)
 
@@ -173,7 +176,15 @@ internal fun LiquidSlider(
                         .background(trackColor)
                         .fillMaxSize()
                 )
+            }
 
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = fillInset)
+                    .height(6f.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
                 Box(
                     Modifier
                         .clip(Capsule())
