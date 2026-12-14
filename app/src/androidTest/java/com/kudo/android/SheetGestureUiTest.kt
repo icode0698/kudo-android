@@ -137,7 +137,7 @@ class SheetGestureUiTest {
                 expandable = true, expandedTopInset = 64.dp, animateContentHeight = true) {
                 growth = LocalSheetExpandGrowth.current
                 val state = rememberLazyListState()
-                LazyColumn(state = state, modifier = Modifier.fillMaxWidth().heightIn(max = 480.dp).testTag("expand-list")) {
+                LazyColumn(state = state, modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp).testTag("expand-list")) {
                     items(80) { Text("回复 $it", Modifier.fillMaxWidth().height(48.dp)) }
                 }
             }
@@ -187,10 +187,12 @@ class SheetGestureUiTest {
 
     @Test fun expandableSheetHandleRetractsTravelBeforeDraggingDown() {
         val visibility = MutableTransitionState(true)
+        var densityValue = 1f
         compose.setContent { KudoTheme(DisplaySettings()) {
+            densityValue = LocalDensity.current.density
             CommunitySheet(visibility, "长回复", { visibility.targetState = false },
                 expandable = true, expandedTopInset = 64.dp, animateContentHeight = true) {
-                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp)) {
+                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 240.dp)) {
                     items(80) { Text("回复 $it", Modifier.fillMaxWidth().height(48.dp)) }
                 }
             }
@@ -199,12 +201,13 @@ class SheetGestureUiTest {
         val handle = compose.onNodeWithTag("sheet-drag-handle")
         compose.waitForIdle()
         val collapsedTop = sheet.fetchSemanticsNode().boundsInRoot.top
-        // 从把手上拖不到 40dp 阈值，再稍微往下拖一点后松手：
+        // 从把手上拖 24dp（不到 40dp 阈值），再往下拖 8dp 后松手：
         // 下拉必须先退回展开行程，整块面板回到折叠位置，不能停在半开高度。
+        // 注入坐标是像素，按 density 换算成 dp。
         handle.performTouchInput {
             down(center)
-            moveBy(Offset(0f, -30f)); advanceEventTime(200)
-            moveBy(Offset(0f, 12f)); advanceEventTime(200)
+            moveBy(Offset(0f, -24f * densityValue)); advanceEventTime(200)
+            moveBy(Offset(0f, 8f * densityValue)); advanceEventTime(200)
         }
         handle.performTouchInput { up() }
         compose.waitForIdle()
@@ -222,7 +225,7 @@ class SheetGestureUiTest {
                 expandable = true, expandedTopInset = inset, animateContentHeight = true) {
                 val state = rememberLazyListState()
                 listState = state
-                LazyColumn(state = state, modifier = Modifier.fillMaxWidth().heightIn(max = 480.dp).testTag("expand-list")) {
+                LazyColumn(state = state, modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp).testTag("expand-list")) {
                     items(80) { Text("回复 $it", Modifier.fillMaxWidth().height(48.dp)) }
                 }
             }
@@ -239,9 +242,13 @@ class SheetGestureUiTest {
         var flat = 0
         var steps = 0
         list.performTouchInput { down(center) }
-        // 每次 10dp 慢拖，直到面板连续两步不再上移（= 行程到顶），记录每一步的面板位置与列表偏移。
+        // 先走 20dp 吃掉触摸容差（注入坐标是像素，按 density 换算），再逐步 8dp 慢拖，
+        // 直到面板连续两步不再上移（= 行程到顶），记录每一步的面板位置与列表偏移。
+        // 8dp 步长让「旧 inset 多吃的 64dp」对应 8 步，与判定阈值 2 步有足够距离。
+        list.performTouchInput { moveBy(Offset(0f, -20f * densityValue)); advanceEventTime(16) }
+        compose.waitForIdle()
         while (steps < 80 && flat < 2) {
-            list.performTouchInput { moveBy(Offset(0f, -10f)); advanceEventTime(16) }
+            list.performTouchInput { moveBy(Offset(0f, -8f * densityValue)); advanceEventTime(16) }
             compose.waitForIdle()
             val top = sheet.fetchSemanticsNode().boundsInRoot.top
             samples += top to scroll()
