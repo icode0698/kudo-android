@@ -69,8 +69,13 @@ class SvgImageUiTest {
         capture("svg-gallery-light")
         val zoom = compose.onNodeWithTag("gallery-page-0").fetchSemanticsNode().config[SemanticsActions.CustomActions].single { it.label == "放大图片" }
         compose.runOnIdle { assertTrue(zoom.action()) }
-        compose.onNodeWithTag("gallery-page-0").assert(SemanticsMatcher.expectValue(
-            androidx.compose.ui.semantics.SemanticsProperties.StateDescription, "已放大 2.0 倍，双击还原"))
+        val node = compose.onNodeWithTag("gallery-page-0").fetchSemanticsNode()
+        assertEquals("已放大 2.0 倍", node.config[androidx.compose.ui.semantics.SemanticsProperties.StateDescription])
+        assertFalse("状态说明不应提示双击（TalkBack 下双击为关闭）",
+            node.config[androidx.compose.ui.semantics.SemanticsProperties.StateDescription]!!.contains("双击"))
+        val actions = node.config[SemanticsActions.CustomActions]!!
+        assertTrue("放大/还原自定义操作必须保留",
+            actions.any { it.label == "放大图片" } && actions.any { it.label == "还原图片" })
         compose.onNodeWithTag("gallery-page-0").performSemanticsAction(SemanticsActions.OnClick) { it() }
         compose.onNodeWithTag("image-viewer").assertDoesNotExist()
         compose.onNodeWithTag("article-image-svg-fixture-0").assertIsDisplayed()

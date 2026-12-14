@@ -50,7 +50,9 @@ internal class GalleryTransformState(initialRatio: Float? = null) {
     val longImage get() = ratio?.let { it.isFinite() && it > 0 && it <= 1f / 3f } == true
     val defaultScale get() = if (longImage && fitBounds.width > 0) viewport.width / fitBounds.width else 1f
     val zoomed by derivedStateOf { scale > defaultScale + 0.001f }
-    val zoomDescription by derivedStateOf { if (zoomed) "已放大 ${"%.1f".format(scale)} 倍，双击还原" else "可双击或双指缩放，下拉或点按关闭" }
+    // TalkBack 双击会触发节点的 onClick（关闭图片），因此状态说明只播报缩放状态；
+    // 放大/还原入口由 GalleryImagePage 的两条自定义无障碍操作提供。
+    val zoomDescription by derivedStateOf { if (zoomed) "已放大 ${"%.1f".format(scale)} 倍" else "未放大" }
     val maxScale get() = max(defaultScale * 2f,
         if (fitBounds.width > 0) (viewport.width / fitBounds.width * 2f).coerceIn(5f, 20f) else 5f)
     val dismissFraction get() = if (viewport.height > 0) (dismissOffset.y / viewport.height).coerceIn(0f, 1f) else 0f
