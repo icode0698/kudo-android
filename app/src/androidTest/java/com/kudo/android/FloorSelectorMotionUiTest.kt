@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kudo.android.data.*
+import com.kudo.android.ui.components.liquid.LiquidSlider
 import com.kudo.android.ui.theme.KudoTheme
 import com.kudo.android.ui.topic.*
 import org.junit.Assert.*
@@ -51,7 +52,7 @@ class FloorSelectorMotionUiTest {
                 slider.performTouchInput { down(Offset(startX, centerY)) }
                 for (direction in listOf(1, -1)) for (step in 1..12) {
                     val progress = .8f * if (direction == 1) step / 12f else 1f - step / 12f
-                    val pointerX = startX + bounds.width * progress
+                    val pointerX = startX + usable * progress
                     slider.performTouchInput {
                         val previous = requireNotNull(currentPosition()).x
                         val samples = (16L / period).toInt()
@@ -60,8 +61,7 @@ class FloorSelectorMotionUiTest {
                         }
                     }
                     frame()
-                    val expected = (bounds.left + resting.width * .75f + bounds.width * progress)
-                        .coerceIn(bounds.left + resting.width * .75f, bounds.right - resting.width * .75f)
+                    val expected = bounds.left + pressedHalf + usable * progress
                     // The thumb centre follows the pointer pixel-for-pixel across the effective
                     // travel (track minus the pressed thumb's full width); compare interior only,
                     // while the endpoint test below covers the first and last pixels.
@@ -154,8 +154,10 @@ class FloorSelectorMotionUiTest {
             }
         } }
         val slider = compose.onNodeWithTag("floor-slider", useUnmergedTree = true)
+        val thumb = compose.onNodeWithTag("liquid-slider-thumb", useUnmergedTree = true)
         val bounds = slider.fetchSemanticsNode().boundsInRoot
-        val movement = bounds.width / 4f * .24f
+        val usable = bounds.width - thumb.fetchSemanticsNode().boundsInRoot.width * 1.5f
+        val movement = usable / 4f * .24f
         compose.mainClock.autoAdvance = false
         try {
             slider.performTouchInput { down(center) }
@@ -170,6 +172,46 @@ class FloorSelectorMotionUiTest {
         } finally {
             slider.performTouchInput { cancel() }
             compose.mainClock.autoAdvance = true
+        }
+    }
+
+    @Test fun narrowSliderCanSelectAndDragThroughTheMiddleOfItsRange() {
+        var value by mutableFloatStateOf(50f)
+        compose.setContent {
+            val backdrop = rememberLayerBackdrop()
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Box(Modifier.matchParentSize().background(Color.White).layerBackdrop(backdrop))
+                LiquidSlider(
+                    value = { value },
+                    onValueChange = { value = it },
+                    valueRange = 0f..100f,
+                    backdrop = backdrop,
+                    modifier = Modifier.width(50.dp).testTag("narrow-slider"),
+                )
+            }
+        }
+        val slider = compose.onNodeWithTag("narrow-slider")
+        val thumb = compose.onNodeWithTag("liquid-slider-thumb")
+        val track = slider.fetchSemanticsNode().boundsInRoot
+
+        slider.performTouchInput { click(Offset(1f, centerY)) }
+        compose.runOnIdle { assertEquals(0f, value, .01f) }
+        slider.performTouchInput { click(Offset(width / 2f, centerY)) }
+        compose.runOnIdle { assertEquals(50f, value, .01f) }
+        assertEquals(track.center.x, thumb.fetchSemanticsNode().boundsInRoot.center.x, 2f)
+        slider.performTouchInput { click(Offset(width - 1f, centerY)) }
+        compose.runOnIdle { assertEquals(100f, value, .01f) }
+
+        val start = thumb.fetchSemanticsNode().boundsInRoot.center.x - track.left
+        slider.performTouchInput {
+            down(Offset(start, centerY))
+            moveTo(Offset(width / 2f, centerY), delayMillis = 100)
+        }
+        try {
+            compose.runOnIdle { assertEquals(50f, value, 2f) }
+            assertEquals(track.center.x, thumb.fetchSemanticsNode().boundsInRoot.center.x, 2f)
+        } finally {
+            slider.performTouchInput { up() }
         }
     }
 
