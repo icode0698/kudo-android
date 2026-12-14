@@ -14,8 +14,10 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -86,10 +88,17 @@ internal fun LiquidSlider(
     ) {
         val trackWidth = constraints.maxWidth
         val pressedScale = 1.5f
+        val density = LocalDensity.current
         // Keep about half of a narrow track available for travel, even while pressed.
         val thumbWidth = minOf(40.dp, maxWidth / (2f * pressedScale))
-        val pressedHalf = with(LocalDensity.current) { thumbWidth.roundToPx() * pressedScale / 2f }
+        val thumbWidthPx = with(density) { thumbWidth.roundToPx() }
+        val pressedHalf = thumbWidthPx * pressedScale / 2f
         val effectiveTrack = (trackWidth - 2f * pressedHalf).coerceAtLeast(1f)
+        // At rest the thumb is narrower than the pressed envelope, so its centre at
+        // either range end sits railInset inside the track. Draw the rail and the
+        // yellow fill over that same inset range so the fill is empty at the start
+        // and ends exactly on the resting thumb's outer edge at the end.
+        val railInset = with(density) { (pressedHalf - thumbWidthPx / 2f).coerceAtLeast(0f).toDp() }
         val latestEffectiveTrack by rememberUpdatedState(effectiveTrack)
         val latestPressedHalf by rememberUpdatedState(pressedHalf)
 
@@ -151,25 +160,32 @@ internal fun LiquidSlider(
             .layerBackdrop(trackBackdrop), contentAlignment = Alignment.CenterStart) {
             Box(
                 Modifier
-                    .clip(Capsule())
-                    .background(trackColor)
-                    .height(6f.dp)
                     .fillMaxWidth()
-            )
+                    .padding(horizontal = railInset)
+                    .height(6f.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                Box(
+                    Modifier
+                        .clip(Capsule())
+                        .background(trackColor)
+                        .fillMaxSize()
+                )
 
-            Box(
-                Modifier
-                    .clip(Capsule())
-                    .background(accentColor)
-                    .height(6f.dp)
-                    .layout { measurable, constraints ->
-                        val placeable = measurable.measure(constraints)
-                        val width = (pressedHalf + effectiveTrack * dampedDragAnimation.progress).fastRoundToInt()
-                        layout(width, placeable.height) {
-                            placeable.place(0, 0)
+                Box(
+                    Modifier
+                        .clip(Capsule())
+                        .background(accentColor)
+                        .height(6f.dp)
+                        .layout { measurable, constraints ->
+                            val placeable = measurable.measure(constraints)
+                            val width = (constraints.maxWidth * dampedDragAnimation.progress).fastRoundToInt()
+                            layout(width, placeable.height) {
+                                placeable.place(0, 0)
+                            }
                         }
-                    }
-            )
+                )
+            }
         }
 
         Box(
