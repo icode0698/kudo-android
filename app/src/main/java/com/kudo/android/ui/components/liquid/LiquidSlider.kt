@@ -85,11 +85,10 @@ internal fun LiquidSlider(
         contentAlignment = Alignment.CenterStart
     ) {
         val trackWidth = constraints.maxWidth
-        // Thumb is 40.dp wide and scales to 1.5x while pressed. Reserve its pressed
-        // half-width at both ends so gesture and drawing share one effective travel:
-        // taps/drags and the rendered thumb then agree even at the extremes.
-        val thumbWidthPx = with(LocalDensity.current) { 40.dp.toPx() }
-        val pressedHalf = thumbWidthPx * .75f
+        val pressedScale = 1.5f
+        // Keep about half of a narrow track available for travel, even while pressed.
+        val thumbWidth = minOf(40.dp, maxWidth / (2f * pressedScale))
+        val pressedHalf = with(LocalDensity.current) { thumbWidth.roundToPx() * pressedScale / 2f }
         val effectiveTrack = (trackWidth - 2f * pressedHalf).coerceAtLeast(1f)
         val latestEffectiveTrack by rememberUpdatedState(effectiveTrack)
         val latestPressedHalf by rememberUpdatedState(pressedHalf)
@@ -108,7 +107,7 @@ internal fun LiquidSlider(
                 valueRange = 0f..1f,
                 visibilityThreshold = .0001f,
                 initialScale = 1f,
-                pressedScale = 1.5f,
+                pressedScale = pressedScale,
                 onDragStarted = { didDrag = false; dragging = true; dragValue = this.value },
                 onDragStopped = {
                     if (didDrag) settleRevision++
@@ -225,18 +224,20 @@ internal fun LiquidSlider(
                         )
                     },
                     layerBlock = {
-                        scaleX = dampedDragAnimation.scaleX
-                        scaleY = dampedDragAnimation.scaleY
                         val velocity = dampedDragAnimation.velocity / 10f
-                        scaleX /= 1f - (velocity * 0.75f).fastCoerceIn(-0.2f, 0.2f)
-                        scaleY *= 1f - (velocity * 0.25f).fastCoerceIn(-0.2f, 0.2f)
+                        val stretch = 1f - (velocity * 0.75f).fastCoerceIn(-0.2f, 0.2f)
+                        val progress = dampedDragAnimation.progress
+                        val edgeDistance = pressedHalf + effectiveTrack * minOf(progress, 1f - progress)
+                        scaleX = dampedDragAnimation.scaleX / stretch
+                        if (size.width > 0f) scaleX = minOf(scaleX, edgeDistance * 2f / size.width)
+                        scaleY = dampedDragAnimation.scaleY * (1f - (velocity * 0.25f).fastCoerceIn(-0.2f, 0.2f))
                     },
                     onDrawSurface = {
                         val progress = dampedDragAnimation.pressProgress
                         drawRect(Color.White.copy(alpha = 1f - progress))
                     }
                 )
-                .size(40f.dp, 24f.dp)
+                .size(thumbWidth, 24.dp)
                 .testTag("liquid-slider-thumb")
         )
     }
