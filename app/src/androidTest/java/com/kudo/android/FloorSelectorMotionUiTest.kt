@@ -270,6 +270,7 @@ class FloorSelectorMotionUiTest {
         }
         val slider = compose.onNodeWithTag("range-end-slider")
         val thumb = compose.onNodeWithTag("liquid-slider-thumb", useUnmergedTree = true)
+        val fill = compose.onNodeWithTag("liquid-slider-fill", useUnmergedTree = true)
         val tolerance = with(density) { 2.dp.toPx() }
 
         compose.runOnIdle { value = 0f }
@@ -282,17 +283,18 @@ class FloorSelectorMotionUiTest {
         val maxPixels = slider.captureToImage().toPixelMap()
         assertTrue("最大位置应有黄色填充", yellowColumns(maxPixels).isNotEmpty())
         val bounds = slider.fetchSemanticsNode().boundsInRoot
-        val thumbRight = thumb.fetchSemanticsNode().boundsInRoot.right - bounds.left
-        val thumbCenter = thumb.fetchSemanticsNode().boundsInRoot.center.x - bounds.left
-        val yellowEnd = yellowColumns(maxPixels).last()
+        val thumbBounds = thumb.fetchSemanticsNode().boundsInRoot
+        // The resting thumb covers the end of the fill in the composed screenshot.
+        val fillEnd = fill.fetchSemanticsNode().boundsInRoot.right
         assertEquals(
-            "最大位置黄色填充终点应落在拇指中心：thumb=$thumbCenter yellowEnd=$yellowEnd",
-            thumbCenter, yellowEnd.toFloat(), tolerance
+            "最大位置黄色填充终点应落在拇指中心",
+            thumbBounds.center.x, fillEnd, tolerance
         )
+        val thumbRight = thumbBounds.right - bounds.left
         val leaked = (0 until maxPixels.width).filter { x ->
             x > thumbRight + tolerance && (0 until maxPixels.height).any { y ->
                 val color = maxPixels[x, y]
-                color.red > .12f && color.green > .12f && color.blue > .12f
+                maxOf(color.red, color.green, color.blue) > .05f
             }
         }
         assertTrue("最大位置拇指右侧不应再露出轨道：$leaked", leaked.isEmpty())

@@ -187,6 +187,7 @@ internal fun LiquidSlider(
             ) {
                 Box(
                     Modifier
+                        .testTag("liquid-slider-fill")
                         .clip(Capsule())
                         .background(accentColor)
                         .height(6f.dp)
