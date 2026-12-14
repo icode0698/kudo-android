@@ -72,7 +72,15 @@ internal fun CommunitySheet(
     var restPanelPx by remember { mutableFloatStateOf(0f) }
     var pinned by remember { mutableStateOf(false) }
     val gestureThreshold = with(density) { 40.dp.toPx() }
-    val expandedInsetPx = with(density) { if (expandedTopInset == Dp.Unspecified) 0f else expandedTopInset.toPx() }
+    // 顶栏 inset 由 TopicScreen 在顶栏测量后异步写入，展开行程上限必须读到最新值：
+    // 这里原来是普通 Float，被 remember(density) 的嵌套滚动连接在创建时捕获成初值 0，
+    // 于是布局已按新 inset 停到顶栏下方，onPreScroll 仍按旧上限继续吃上滑，
+    // 表现为面板看起来到顶、列表还要多滑约一个顶栏高度才开始滚。
+    // 换成 rememberUpdatedState 后，布局、把手、嵌套滚动都经 expandLimitPx() 读同一份最新值，
+    // 连接本身仍然只创建一次。
+    val expandedInsetPx by rememberUpdatedState(
+        with(density) { if (expandedTopInset == Dp.Unspecified) 0f else expandedTopInset.toPx() }
+    )
     fun expandLimitPx(): Float = (availableHeight - expandedInsetPx - restPanelPx).coerceAtLeast(0f)
     // 展开完成与到顶都由行程派生，交接帧不再写 expanded 标志。
     // 前者用于下滑关闭判定（即使面板已被拖离顶部仍保持展开态语义），后者用于列表滚动交接。
