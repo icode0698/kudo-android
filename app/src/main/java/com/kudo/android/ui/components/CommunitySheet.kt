@@ -69,7 +69,9 @@ internal fun CommunitySheet(
     // 静止态面板实测高度。入场动画与内容加载期间会变化，首次手势当帧定型；之后面板高度恒为终值。
     var restPanelPx by remember { mutableFloatStateOf(0f) }
     var pinned by remember { mutableStateOf(false) }
-    val gestureThreshold = with(density) { 40.dp.toPx() }
+    // 展开与到顶后下滑关闭使用独立阈值：展开 20dp 便于起手，关闭保持 40dp 避免到顶后轻微回拖误触。
+    val expandThreshold = with(density) { 20.dp.toPx() }
+    val dismissThreshold = with(density) { 40.dp.toPx() }
     // 顶栏 inset 由 TopicScreen 在顶栏测量后异步写入，展开行程上限必须读到最新值：
     // 这里原来是普通 Float，被 remember(density) 的嵌套滚动连接在创建时捕获成初值 0，
     // 于是布局已按新 inset 停到顶栏下方，onPreScroll 仍按旧上限继续吃上滑，
@@ -145,12 +147,12 @@ internal fun CommunitySheet(
         if (!visibility.isIdle) return
         // 连续上滑已经到顶时，fling 由内容区处理。
         if (fullyExpanded()) return
-        val shouldExpand = velocity <= 0f && panelExpand >= gestureThreshold
+        val shouldExpand = velocity <= 0f && panelExpand >= expandThreshold
         animatePanel(if (shouldExpand) expandLimitPx() else 0f)
     }
     fun settleExpandedDismiss() {
         if (downDrag == 0f) return
-        val shouldDismiss = downDrag >= gestureThreshold
+        val shouldDismiss = downDrag >= dismissThreshold
         downDrag = 0f
         if (shouldDismiss) currentDismiss()
         else settling = scope.launch { Animatable(offset).animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow)) { offset = value } }

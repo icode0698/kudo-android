@@ -201,13 +201,13 @@ class SheetGestureUiTest {
         val handle = compose.onNodeWithTag("sheet-drag-handle")
         compose.waitForIdle()
         val collapsedTop = sheet.fetchSemanticsNode().boundsInRoot.top
-        // 从把手上拖 24dp（不到 40dp 阈值），再往下拖 8dp 后松手：
+        // 从把手上拖 16dp（不到 20dp 展开阈值），再往下拖 6dp 后松手：
         // 下拉必须先退回展开行程，整块面板回到折叠位置，不能停在半开高度。
         // 注入坐标是像素，按 density 换算成 dp。
         handle.performTouchInput {
             down(center)
-            moveBy(Offset(0f, -24f * densityValue)); advanceEventTime(200)
-            moveBy(Offset(0f, 8f * densityValue)); advanceEventTime(200)
+            moveBy(Offset(0f, -16f * densityValue)); advanceEventTime(200)
+            moveBy(Offset(0f, 6f * densityValue)); advanceEventTime(200)
         }
         handle.performTouchInput { up() }
         compose.waitForIdle()
@@ -260,7 +260,8 @@ class SheetGestureUiTest {
         val sheet = compose.onNodeWithTag("liquid-action-sheet")
         val handle = compose.onNodeWithTag("sheet-drag-handle")
         val collapsedTop = sheet.fetchSemanticsNode().boundsInRoot.top
-        handle.performTouchInput { down(center); moveBy(Offset(0f, -24f * density)) }
+        // 上拖 16dp（不到 20dp 展开阈值）后松手，未达阈值必须回弹到折叠位置。
+        handle.performTouchInput { down(center); moveBy(Offset(0f, -16f * density)) }
         try {
             compose.runOnIdle { assertTrue(growth > 0.dp) }
         } finally {
@@ -328,6 +329,73 @@ class SheetGestureUiTest {
             "panel must stop below the top bar, top=${samples[stopIndex].first} inset=${64f * densityValue}",
             samples[stopIndex].first >= 64f * densityValue - 6f
         )
+    }
+
+    @Test fun expandableSheetExpandThresholdIsTwentyDp() {
+        val visibility = MutableTransitionState(true)
+        var density = 1f
+        compose.setContent { KudoTheme(DisplaySettings()) {
+            density = LocalDensity.current.density
+            CommunitySheet(visibility, "长回复", { visibility.targetState = false },
+                expandable = true, expandedTopInset = 64.dp, animateContentHeight = true) {
+                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 240.dp)) {
+                    items(80) { Text("回复 $it", Modifier.fillMaxWidth().height(48.dp)) }
+                }
+            }
+        } }
+        val sheet = compose.onNodeWithTag("liquid-action-sheet")
+        val handle = compose.onNodeWithTag("sheet-drag-handle")
+        compose.waitForIdle()
+        val collapsedTop = sheet.fetchSemanticsNode().boundsInRoot.top
+        // 松手展开阈值 20dp：上拖 16dp 未达阈值必须回弹到折叠位置。
+        handle.performTouchInput { down(center); moveBy(Offset(0f, -16f * density)); advanceEventTime(200) }
+        handle.performTouchInput { up() }
+        compose.waitForIdle()
+        assertEquals(collapsedTop, sheet.fetchSemanticsNode().boundsInRoot.top, 2f)
+        // 上拖超过 20dp 松手后弹簧展开到顶。
+        handle.performTouchInput { down(center); moveBy(Offset(0f, -48f * density)); advanceEventTime(200) }
+        handle.performTouchInput { up() }
+        compose.waitForIdle()
+        assertTrue(sheet.fetchSemanticsNode().boundsInRoot.top < collapsedTop - 10f)
+    }
+
+    @Test fun expandableSheetExpandedDismissThresholdRemainsFortyDp() {
+        val visibility = MutableTransitionState(true)
+        var density = 1f
+        compose.setContent { KudoTheme(DisplaySettings()) {
+            density = LocalDensity.current.density
+            CommunitySheet(visibility, "长回复", { visibility.targetState = false },
+                expandable = true, expandedTopInset = 64.dp, animateContentHeight = true) {
+                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 240.dp)) {
+                    items(80) { Text("回复 $it", Modifier.fillMaxWidth().height(48.dp)) }
+                }
+            }
+        } }
+        val sheet = compose.onNodeWithTag("liquid-action-sheet")
+        val handle = compose.onNodeWithTag("sheet-drag-handle")
+        compose.waitForIdle()
+        // 先把面板展开到顶。
+        handle.performTouchInput {
+            down(center)
+            repeat(12) { moveBy(Offset(0f, -40f * density)); advanceEventTime(16) }
+            up()
+        }
+        compose.waitForIdle()
+        val expandedTop = sheet.fetchSemanticsNode().boundsInRoot.top
+        // 到顶后下滑 24dp 未达 40dp 关闭阈值，松手回弹到顶，弹窗保留。
+        handle.performTouchInput { down(center); moveBy(Offset(0f, 24f * density)); advanceEventTime(200) }
+        handle.performTouchInput { up() }
+        compose.waitForIdle()
+        sheet.assertIsDisplayed()
+        assertEquals(expandedTop, sheet.fetchSemanticsNode().boundsInRoot.top, 2f)
+        // 下滑超过 40dp 松手直接关闭。
+        handle.performTouchInput {
+            down(center)
+            repeat(2) { moveBy(Offset(0f, 32f * density)); advanceEventTime(100) }
+        }
+        handle.performTouchInput { up() }
+        compose.waitForIdle()
+        sheet.assertDoesNotExist()
     }
 
     @Test fun shortWindowKeepsCancelReachableAndBusySheetCannotBeDismissed() {

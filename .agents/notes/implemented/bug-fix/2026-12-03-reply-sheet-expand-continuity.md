@@ -70,9 +70,11 @@ Status: implemented
 
 展开过程中保留已测量的高度。面板回到完全折叠且拖动或回弹已结束时解除定型，恢复按内容测量。仅在首次手势前允许自适应会把加载占位高度保留到面板关闭，用户在加载时轻滑并回弹也会触发。回归用例覆盖行程仍超过 40dp 时向下松手，以及未达阈值回到折叠后再收到回复。
 
+**阈值拆分（20dp / 40dp）**：原先展开提交与到顶后下滑关闭共用一个 `gestureThreshold = 40.dp`。为让上滑更容易起手，常量拆为两个：`expandThreshold = 20.dp` 只用于 `settleExpand` 的 `panelExpand >= expandThreshold`，`dismissThreshold = 40.dp` 保留给 `settleExpandedDismiss` 的 `downDrag >= dismissThreshold`。到顶判定 `fullyExpanded()` 与 `dragExpand` 的钳位逻辑不含阈值，不受影响；把手与内容区共用同一组常量，两条通道同步生效。`SheetGestureUiTest` 中依赖 24dp 上拖「未达阈值」的用例改为 16dp，并新增 `expandableSheetExpandThresholdIsTwentyDp`（16dp 上拖回弹、48dp 上拖展开）与 `expandableSheetExpandedDismissThresholdRemainsFortyDp`（到顶后下滑 24dp 回弹、超过 40dp 关闭）。
+
 ## Existing note audit
 
-检索 expandable、回复面板、高度、动画：[可展开底部面板](../feature/2026-10-10-coolapk-sheets.md)记录了手势契约，本篇收窄其高度驱动方式，保留 40dp 阈值与展开态直关语义；[楼中楼](../feature/2026-10-10-nested-replies.md)记录面板接线，本篇补充一个启用参数。无过时或完全重复的提案。
+检索 expandable、回复面板、高度、动画：[可展开底部面板](../feature/2026-10-10-coolapk-sheets.md)记录了手势契约，本篇收窄其高度驱动方式，保留展开态直关语义（松手展开阈值现为 20dp、关闭阈值保持 40dp）；[楼中楼](../feature/2026-10-10-nested-replies.md)记录面板接线，本篇补充一个启用参数。无过时或完全重复的提案。
 
 ## Alternatives considered
 
@@ -92,6 +94,8 @@ Status: implemented
 - 到顶帧把 `panelExpand` 直接 snap 到 `limit` 同时仍让父级消费整帧 delta：父级消费量可能超过 available，语义错误且列表当帧拿不到剩余位移，放弃。
 - 保留第 13 条「入场动画结束即定型」，改为定型后继续用 `onSizeChanged` 跟踪折叠内容高度：定型后面板高度恒为 `expandedHeight`，`onSizeChanged` 报的就是这个终值，拿不到折叠内容高度，需要在内容区另做一次独立测量，成本高于把定型推迟到首次手势，放弃。
 - 第 16 条改为「展开途中下拉直接关闭面板」：放开 40dp 阈值会让轻微的往回修正误触关闭，且与「展开态下滑直关」的既有语义冲突，放弃，只退回行程。
+- 展开阈值改为 20dp 时两个阈值一起降：到顶后轻微回拖就会关闭，误触风险高，放弃，拆分常量让关闭阈值保持 40dp。
+- 只改共用常量不改名、或只让 `settleExpand` 读 20dp 而常量仍叫 `gestureThreshold`：会让 40dp 常量名同时隐含两种语义，后续维护容易改错，放弃，拆为 `expandThreshold` 与 `dismissThreshold`。
 
 ## Consequences
 
