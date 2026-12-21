@@ -228,6 +228,13 @@ internal fun CommunitySheet(
     // 定型后折叠视觉不变：面板高度变 expandedHeight 的同时 .offset 补上 expandLimit，
     // 顶部仍停在 maxHeight - restPanelPx，用户看到的折叠位置逐像素一致；且此后整段手势不再改布局。
     AnimatedVisibility(visibility, modifier.fillMaxSize(), enter = fadeIn(tween(180)), exit = fadeOut(tween(180))) {
+        // 退出位移进度注册在同一个 Transition 上，只驱动下方 .offset 的布局位移：
+        // 退出不再走 animateEnterExit 的 placeWithLayer 位移层，与拖动/展开同构。
+        // 进度只在布局 lambda 内读取，组合期不读，退出期不触发重组。
+        val exitProgress = transition.animateFloat(
+            transitionSpec = { tween(240) },
+            label = "sheetExitSlide"
+        ) { visible -> if (visible) 0f else 1f }
         LaunchedEffect(visibility.targetState) { if (visibility.targetState) focus.requestFocus() }
         BoxWithConstraints(Modifier.fillMaxSize().imePadding()) {
             val safe = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal).asPaddingValues()
@@ -251,16 +258,20 @@ internal fun CommunitySheet(
                 .then(if (animateContentHeight && !growing) Modifier.animateContentSize(spring(stiffness = Spring.StiffnessMediumLow)) else Modifier)
                 // 可展开面板的进入位移取固定的屏幕高度，不再取面板当前高度：
                 // 否则弹出动画期间展开导致面板高度变化，slideIn 会重新取样而重播。
+                // 退出位移不在这里，改走下方 .offset 的布局位移通道，与拖动/展开同构。
                 .animateEnterExit(
-                    enter = slideInVertically(tween(240)) { if (expandable) with(density) { maxHeight.toPx().roundToInt() } else it },
-                    exit = slideOutVertically(tween(240)) { if (expandable) with(density) { maxHeight.toPx().roundToInt() } else it })
+                    enter = slideInVertically(tween(240)) { if (expandable) with(density) { maxHeight.toPx().roundToInt() } else it })
                 // 展开行程与关闭/归位行程统一在 layout phase 提交位移：
                 // graphicsLayer 在 draw phase 生效，而列表 item 在 layout phase measure，
                 // 到顶交接帧会出现「面板先到顶、列表晚一帧才动」的可见延迟；合并为同一个
                 // .offset 后两者同帧呈现，且 placement 不重新 measure 子树、不改 backdrop 采样源。
                 .offset {
                     val lift = if (expandable && pinned) (expandLimitPx() - panelExpand).coerceAtLeast(0f) else 0f
-                    IntOffset(0, (offset + lift).roundToInt())
+                    // 退出行程取面板顶到容器下沿的实际剩余距离，折叠态不再多滑一整屏；
+                    // 只在退出（targetState=false）时叠加，进入侧 slideInVertically 不受影响。
+                    val travel = (panelHeight - offset - lift).coerceAtLeast(0f)
+                    val exitLift = if (!visibility.targetState) exitProgress.value * travel else 0f
+                    IntOffset(0, (offset + lift + exitLift).roundToInt())
                 }
                 .onSizeChanged { size ->
                     panelHeight = size.height.toFloat().coerceAtLeast(1f)

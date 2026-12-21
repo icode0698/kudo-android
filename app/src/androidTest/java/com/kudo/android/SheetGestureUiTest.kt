@@ -398,6 +398,100 @@ class SheetGestureUiTest {
         sheet.assertDoesNotExist()
     }
 
+    @Test fun collapsedSheetDismissTravelStaysWithinPanelHeight() {
+        val visibility = MutableTransitionState(true)
+        compose.setContent { KudoTheme(DisplaySettings()) {
+            CommunitySheet(visibility, "折叠关闭", { visibility.targetState = false },
+                expandable = true, expandedTopInset = 64.dp) {
+                Column(Modifier.fillMaxWidth()) {
+                    repeat(2) { Text("回复 $it", Modifier.fillMaxWidth().height(48.dp)) }
+                }
+            }
+        } }
+        val sheet = compose.onNodeWithTag("liquid-action-sheet")
+        compose.waitForIdle()
+        val before = sheet.getUnclippedBoundsInRoot()
+        val panelHeight = before.bottom - before.top
+        compose.mainClock.autoAdvance = false
+        compose.runOnIdle { visibility.targetState = false }
+        compose.mainClock.advanceTimeBy(120)
+        compose.waitForIdle()
+        val moved = sheet.getUnclippedBoundsInRoot().top - before.top
+        // 退出位移走布局通道后，折叠态松手关闭的行程只能是面板自身高度；
+        // 旧实现按 maxHeight（整屏高）取样，半程位移就已超过面板高度。
+        assertTrue("dismiss slide must move downward: moved=$moved", moved > 4.dp)
+        assertTrue("collapsed dismiss must stay within panel height: moved=$moved panel=$panelHeight", moved < panelHeight)
+        compose.mainClock.advanceTimeBy(300)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        sheet.assertDoesNotExist()
+    }
+
+    @Test fun sheetStaysVisibleUntilExitSlideCompletes() {
+        val visibility = MutableTransitionState(true)
+        compose.setContent { KudoTheme(DisplaySettings()) {
+            CommunitySheet(visibility, "退出时长", { visibility.targetState = false },
+                expandable = true, expandedTopInset = 64.dp) {
+                Column(Modifier.fillMaxWidth()) {
+                    repeat(2) { Text("回复 $it", Modifier.fillMaxWidth().height(48.dp)) }
+                }
+            }
+        } }
+        val sheet = compose.onNodeWithTag("liquid-action-sheet")
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        compose.runOnIdle { visibility.targetState = false }
+        compose.mainClock.advanceTimeBy(200)
+        compose.waitForIdle()
+        // 外层 fadeOut(180) 已结束，但退出位移（240ms）注册在同一个 Transition 上，
+        // 面板在 200ms 时必须仍存在，避免退出侧移除 slideOutVertically 后总时长被缩到 180ms。
+        sheet.assertExists()
+        compose.mainClock.advanceTimeBy(100)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        sheet.assertDoesNotExist()
+    }
+
+    @Test fun expandedSheetDismissKeepsPanelHeightAndMovesDownward() {
+        val visibility = MutableTransitionState(true)
+        var density = 1f
+        compose.setContent { KudoTheme(DisplaySettings()) {
+            density = LocalDensity.current.density
+            CommunitySheet(visibility, "长回复", { visibility.targetState = false },
+                expandable = true, expandedTopInset = 64.dp, animateContentHeight = true) {
+                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 240.dp)) {
+                    items(80) { Text("回复 $it", Modifier.fillMaxWidth().height(48.dp)) }
+                }
+            }
+        } }
+        val sheet = compose.onNodeWithTag("liquid-action-sheet")
+        val handle = compose.onNodeWithTag("sheet-drag-handle")
+        compose.waitForIdle()
+        handle.performTouchInput {
+            down(center)
+            repeat(12) { moveBy(Offset(0f, -40f * density)); advanceEventTime(16) }
+            up()
+        }
+        compose.waitForIdle()
+        val expanded = sheet.getUnclippedBoundsInRoot()
+        val expandedHeight = expanded.bottom - expanded.top
+        compose.mainClock.autoAdvance = false
+        compose.runOnIdle { visibility.targetState = false }
+        compose.mainClock.advanceTimeBy(48)
+        compose.waitForIdle()
+        val early = sheet.getUnclippedBoundsInRoot()
+        compose.mainClock.advanceTimeBy(72)
+        compose.waitForIdle()
+        val mid = sheet.getUnclippedBoundsInRoot()
+        // 退出位移并入 .offset 布局通道后，面板尺寸保持不变、位置逐帧单调下移，起点不向上回跳。
+        assertEquals("panel height must stay fixed during dismiss", expandedHeight.value, (mid.bottom - mid.top).value, 1f)
+        assertTrue("dismiss must move downward: early=${early.top} mid=${mid.top}", early.top > expanded.top + 0.5.dp && mid.top > early.top + 1.dp)
+        compose.mainClock.advanceTimeBy(300)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        sheet.assertDoesNotExist()
+    }
+
     @Test fun shortWindowKeepsCancelReachableAndBusySheetCannotBeDismissed() {
         val visibility = MutableTransitionState(true)
         var busy by mutableStateOf(true)
