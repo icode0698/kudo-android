@@ -121,6 +121,44 @@ class NetworkManagementUiTest {
         slider.performTouchInput { up() }
     }
 
+    @Test fun customSliderTrackStaysInsidePressedThumbAndIsSymmetricInCard() {
+        show()
+        preset(3).performClick()
+        val slider = compose.onNodeWithTag("request-concurrent").performScrollTo()
+        val card = compose.onNodeWithTag("request-limits-card")
+        val thumb = compose.onNode(hasTestTag("liquid-slider-thumb") and
+            hasAnyAncestor(hasTestTag("request-concurrent")), useUnmergedTree = true)
+        val rail = compose.onNode(hasTestTag("liquid-slider-rail") and
+            hasAnyAncestor(hasTestTag("request-concurrent")), useUnmergedTree = true)
+        val bounds = slider.fetchSemanticsNode().boundsInRoot
+        val cardBounds = card.fetchSemanticsNode().boundsInRoot
+        val restingThumb = thumb.fetchSemanticsNode().boundsInRoot
+        val inset = restingThumb.width * .3f
+        val margin = with(compose.density) { 18.dp.toPx() }
+        val tolerance = with(compose.density) { 2.dp.toPx() }
+
+        assertEquals("slider left margin must match card padding", margin, bounds.left - cardBounds.left, tolerance)
+        assertEquals("slider right margin must match card padding", margin, cardBounds.right - bounds.right, tolerance)
+        val restingRail = rail.fetchSemanticsNode().boundsInRoot
+        assertEquals("network slider rail left inset", bounds.left + inset, restingRail.left, tolerance)
+        assertEquals("network slider rail right inset", bounds.right - inset, restingRail.right, tolerance)
+
+        compose.mainClock.autoAdvance = false
+        try {
+            slider.performTouchInput { down(Offset(restingThumb.center.x - bounds.left, centerY)) }
+            repeat(45) { frame() }
+            val pressedRail = rail.fetchSemanticsNode().boundsInRoot
+            assertEquals("rail span must stay fixed while pressed", restingRail.left, pressedRail.left, tolerance)
+            assertEquals("rail span must stay fixed while pressed", restingRail.right, pressedRail.right, tolerance)
+            val pressedLeftEdge = restingThumb.left - restingThumb.width * .25f
+            assertEquals("pressed end sits 0.2 of pressed thumb width inside it",
+                inset, pressedRail.left - pressedLeftEdge, tolerance)
+        } finally {
+            slider.performTouchInput { cancel() }
+            compose.mainClock.autoAdvance = true
+        }
+    }
+
     @Test fun lightLargeTextSupportsWrappedPresetsAndTouchAdjustment() {
         compose.setContent { KudoTheme(DisplaySettings(theme = ThemeMode.LIGHT, fontScale = 1.3f)) {
             DohSettingsScreen(network, requests) {}

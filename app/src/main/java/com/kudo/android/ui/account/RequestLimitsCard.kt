@@ -45,7 +45,7 @@ internal fun RequestLimitsCard(value: RequestLimits, update: (RequestLimits) -> 
     var expanded by rememberSaveable { mutableStateOf(matched < 0) }
     LaunchedEffect(value) { customRequested = false; if (matched < 0) expanded = true }
     val selected = if (customRequested || matched < 0) 3 else matched
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(19.dp))) {
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(19.dp)).testTag("request-limits-card")) {
         // Sliders must sample a sibling surface, never an ancestor recording their own lenses.
         Box(Modifier.matchParentSize().layerBackdrop(sliderBackdrop).background(MaterialTheme.colorScheme.surface))
         Column {
@@ -104,22 +104,24 @@ internal fun RequestLimitsCard(value: RequestLimits, update: (RequestLimits) -> 
 @Composable
 private fun RequestLimitSlider(icon: ImageVector, title: String, description: String, value: Int, range: IntRange,
     tag: String, backdrop: Backdrop, suffix: String = "", enabled: Boolean, update: (Int) -> Unit) {
-    Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.Top) {
-        Icon(icon, null, Modifier.padding(top = 3.dp).size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Column(Modifier.weight(1f).padding(start = 14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                Text("$value$suffix", color = LogoYellow, style = MaterialTheme.typography.labelLarge)
+    Column(Modifier.padding(top = 12.dp)) {
+        Row(verticalAlignment = Alignment.Top) {
+            Icon(icon, null, Modifier.padding(top = 3.dp).size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                    Text("$value$suffix", color = LogoYellow, style = MaterialTheme.typography.labelLarge)
+                }
+                Text(description, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Text(description, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            val valueRange = range.first.toFloat()..range.last.toFloat()
-            LiquidSlider({ value.toFloat() }, { val next = it.roundToInt().coerceIn(range); if (next != value) update(next) }, valueRange,
-                backdrop, Modifier.fillMaxWidth().testTag(tag).semantics {
-                    contentDescription = title
-                    progressBarRangeInfo = ProgressBarRangeInfo(value.toFloat(), valueRange, range.last - range.first - 1)
-                    if (!enabled) disabled()
-                    setProgress { if (enabled && it.isFinite()) { update(it.roundToInt().coerceIn(range)); true } else false }
-                }, enabled)
         }
+        val valueRange = range.first.toFloat()..range.last.toFloat()
+        LiquidSlider({ value.toFloat() }, { val next = it.roundToInt().coerceIn(range); if (next != value) update(next) }, valueRange,
+            backdrop, Modifier.fillMaxWidth().testTag(tag).semantics {
+                contentDescription = title
+                progressBarRangeInfo = ProgressBarRangeInfo(value.toFloat(), valueRange, range.last - range.first - 1)
+                if (!enabled) disabled()
+                setProgress { if (enabled && it.isFinite()) { update(it.roundToInt().coerceIn(range)); true } else false }
+            }, enabled, trackEndInsetFraction = 0.2f)
     }
 }
