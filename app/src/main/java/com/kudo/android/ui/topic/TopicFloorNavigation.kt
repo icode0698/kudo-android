@@ -47,7 +47,7 @@ internal fun FloorNavigationBar(
     Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
         LiquidButton(onClick = null, backdrop = backdrop, mode = mode, isInteractive = false,
             surfaceColor = MaterialTheme.colorScheme.surface.copy(alpha = .45f),
-            contentPadding = PaddingValues(horizontal = 12.dp),
+            contentPadding = PaddingValues(horizontal = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             modifier = Modifier.fillMaxWidth().testTag("floor-navigation-bar")) {
             LiquidSlider(
@@ -55,7 +55,7 @@ internal fun FloorNavigationBar(
                 onValueChange = { change(it.roundToInt().coerceIn(1, highest).toString()) },
                 valueRange = 1f..highest.toFloat(), backdrop = backdrop,
                 enabled = !jumping,
-                pressRevealFraction = 0.2f,
+                trackEndInsetFraction = 0.2f,
                 modifier = Modifier.weight(1f).height(48.dp).testTag("floor-slider")
                     .semantics {
                         contentDescription = "选择楼层"

@@ -316,7 +316,7 @@ class FloorSelectorMotionUiTest {
         assertTrue("最大位置拇指右侧不应再露出轨道：$leaked", leaked.isEmpty())
     }
 
-    @Test fun pressedFloorSliderRevealsTrackBeyondPressedThumbEdges() {
+    @Test fun floorSliderKeepsFixedTrackSpanInsideThumbAtBothEnds() {
         var raw by mutableStateOf("1")
         var density = Density(1f)
         compose.setContent {
@@ -336,38 +336,52 @@ class FloorSelectorMotionUiTest {
         val bounds = slider.fetchSemanticsNode().boundsInRoot
         val restingThumb = thumb.fetchSemanticsNode().boundsInRoot
         val pressedHalf = restingThumb.width * .75f
-        val reveal = pressedHalf * .4f
+        val pressedInset = pressedHalf * .4f
         val tolerance = with(density) { 2.dp.toPx() }
+
+        val restingRail = rail.fetchSemanticsNode().boundsInRoot
+        assertEquals("resting rail left inset", bounds.left + pressedInset, restingRail.left, tolerance)
+        assertEquals("resting rail right inset", bounds.right - pressedInset, restingRail.right, tolerance)
+        assertEquals("fill shares rail span start", restingRail.left, fill.fetchSemanticsNode().boundsInRoot.left, tolerance)
 
         compose.mainClock.autoAdvance = false
         try {
             slider.performTouchInput { down(Offset(restingThumb.center.x - bounds.left, centerY)) }
             repeat(45) { frame() }
             val pressedRail = rail.fetchSemanticsNode().boundsInRoot
-            assertEquals("pressed rail left edge must extend 0.2x pressed thumb width past its left edge",
-                bounds.left - reveal, pressedRail.left, tolerance)
-            assertEquals("pressed rail right edge must extend 0.2x pressed thumb width past its right edge",
-                bounds.right + reveal, pressedRail.right, tolerance)
+            assertEquals("rail span must stay fixed while pressed", restingRail.left, pressedRail.left, tolerance)
+            assertEquals("rail span must stay fixed while pressed", restingRail.right, pressedRail.right, tolerance)
+            val pressedLeftEdge = restingThumb.left - restingThumb.width * .25f
+            assertEquals("pressed left end sits 0.2 of pressed thumb width inside it",
+                pressedInset, pressedRail.left - pressedLeftEdge, tolerance)
         } finally {
             slider.performTouchInput { cancel() }
             compose.mainClock.autoAdvance = true
         }
         compose.waitForIdle()
-        assertEquals("resting rail must return to the thumb centre span",
-            bounds.left + pressedHalf, rail.fetchSemanticsNode().boundsInRoot.left, tolerance)
 
         compose.runOnIdle { raw = "5" }
         compose.waitForIdle()
-        val maxCenter = thumb.fetchSemanticsNode().boundsInRoot.center.x - bounds.left
+        val maxRestingThumb = thumb.fetchSemanticsNode().boundsInRoot
+        val maxRail = rail.fetchSemanticsNode().boundsInRoot
+        assertEquals("max floor rail right inset", bounds.right - pressedInset, maxRail.right, tolerance)
+        assertEquals("max floor fill must end at the fixed rail end", maxRail.right,
+            fill.fetchSemanticsNode().boundsInRoot.right, tolerance)
+        assertTrue("resting thumb must enclose the rail end", maxRail.right <= maxRestingThumb.right + tolerance)
+
+        val maxCenter = maxRestingThumb.center.x - bounds.left
         compose.mainClock.autoAdvance = false
         try {
             slider.performTouchInput { down(Offset(maxCenter, centerY)) }
             repeat(45) { frame() }
-            val pressedFill = fill.fetchSemanticsNode().boundsInRoot
             val pressedRail = rail.fetchSemanticsNode().boundsInRoot
-            assertEquals("pressed max floor fill must reach past the pressed thumb right edge",
-                bounds.right + reveal, pressedFill.right, tolerance)
-            assertEquals("fill and rail must share the pressed span", pressedRail.right, pressedFill.right, tolerance)
+            val pressedFill = fill.fetchSemanticsNode().boundsInRoot
+            assertEquals("rail span must stay fixed at max floor while pressed", maxRail.left, pressedRail.left, tolerance)
+            assertEquals("rail span must stay fixed at max floor while pressed", maxRail.right, pressedRail.right, tolerance)
+            assertEquals("max floor fill must reach the fixed rail end while pressed", pressedRail.right, pressedFill.right, tolerance)
+            val pressedRightEdge = maxRestingThumb.right + restingThumb.width * .25f
+            assertEquals("pressed right end sits 0.2 of pressed thumb width inside it",
+                pressedInset, pressedRightEdge - pressedRail.right, tolerance)
         } finally {
             slider.performTouchInput { cancel() }
             compose.mainClock.autoAdvance = true

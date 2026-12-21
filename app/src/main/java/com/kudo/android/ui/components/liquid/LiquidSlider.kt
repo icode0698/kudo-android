@@ -5,7 +5,7 @@
  * Changes: package/internal visibility, theme accent, enabled state,
  * full-height tap target, current callbacks and single-value range handling,
  * endpoint thumb centred on the track ends with rail and fill on one span,
- * optional pressed track reveal beyond the thumb edges.
+ * optional fixed track end inset inside the pressed thumb edges.
  * Full license: app/src/main/assets/licenses/backdrop-demo-LICENSE.txt
  */
 package com.kudo.android.ui.components.liquid
@@ -69,7 +69,7 @@ internal fun LiquidSlider(
     backdrop: Backdrop,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    pressRevealFraction: Float = 0f,
+    trackEndInsetFraction: Float = 0.5f,
 ) {
     val isLightTheme = !isSystemInDarkTheme()
     val accentColor = LogoYellow
@@ -96,10 +96,9 @@ internal fun LiquidSlider(
         val thumbWidthPx = with(density) { thumbWidth.roundToPx() }
         val pressedHalf = thumbWidthPx * pressedScale / 2f
         val effectiveTrack = (trackWidth - 2f * pressedHalf).coerceAtLeast(1f)
-        // Rail and fill share one span: at rest [pressedHalf, trackWidth - pressedHalf]
-        // ends under the thumb centre; while pressed it expands symmetrically to
-        // [-revealPx, trackWidth + revealPx] and fill stays span * progress.
-        val revealPx = 2f * pressedHalf * pressRevealFraction
+        // Rail and fill share one fixed span; the default 0.5 keeps the ends under the
+        // thumb centre, smaller values pull the ends inside the pressed thumb.
+        val trackInset = 2f * pressedHalf * trackEndInsetFraction
 
         val latestEffectiveTrack by rememberUpdatedState(effectiveTrack)
         val latestPressedHalf by rememberUpdatedState(pressedHalf)
@@ -151,9 +150,8 @@ internal fun LiquidSlider(
         }
 
         val trackSpan = Modifier.fillMaxWidth().height(6f.dp).layout { measurable, constraints ->
-            val extra = if (revealPx > 0f) (pressedHalf + revealPx) * dampedDragAnimation.pressProgress else 0f
-            val start = (pressedHalf - extra).fastRoundToInt()
-            val span = (constraints.maxWidth - 2f * pressedHalf + 2f * extra).fastRoundToInt()
+            val start = trackInset.fastRoundToInt()
+            val span = (constraints.maxWidth - 2f * trackInset).fastRoundToInt()
             val placeable = measurable.measure(Constraints.fixed(span.coerceAtLeast(0), constraints.maxHeight))
             layout(constraints.maxWidth, placeable.height) {
                 placeable.place(start, 0)
