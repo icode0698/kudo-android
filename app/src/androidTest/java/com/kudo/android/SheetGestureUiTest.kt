@@ -1,6 +1,7 @@
 package com.kudo.android
 
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -503,6 +504,39 @@ class SheetGestureUiTest {
         compose.mainClock.advanceTimeBy(16)
         compose.waitForIdle()
         assertEquals("scrim tap during exit must not dismiss again", 1, dismissed)
+        compose.mainClock.advanceTimeBy(400)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        compose.onNodeWithTag("liquid-action-sheet").assertDoesNotExist()
+    }
+
+    @Test fun scrimPassesTouchThroughToUnderlyingContentDuringExit() {
+        val visibility = MutableTransitionState(true)
+        var underlayClicks = 0
+        compose.setContent { KudoTheme(DisplaySettings()) {
+            Box(Modifier.fillMaxSize()) {
+                Box(Modifier.fillMaxSize().testTag("underlay")
+                    .clickable(interactionSource = null, indication = null) { underlayClicks++ })
+                CommunitySheet(visibility, "退出穿透", { visibility.targetState = false },
+                    expandable = true, expandedTopInset = 64.dp) {
+                    Column(Modifier.fillMaxWidth()) {
+                        repeat(2) { Text("回复 $it", Modifier.fillMaxWidth().height(48.dp)) }
+                    }
+                }
+            }
+        } }
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        // 可见期遮罩消费点击：点上方空白区只触发 dismiss，不穿透下层。
+        compose.onNodeWithTag("modal-scrim").performTouchInput { click(Offset(20f, 20f)) }
+        compose.mainClock.advanceTimeBy(32)
+        compose.waitForIdle()
+        compose.runOnIdle { assertEquals(0, underlayClicks) }
+        // 退出期遮罩不挂点击节点，同一点击直接穿透到下层可点击内容（关闭动画期间底层即可响应）。
+        compose.onNodeWithTag("modal-scrim").performTouchInput { click(Offset(20f, 20f)) }
+        compose.mainClock.advanceTimeBy(32)
+        compose.waitForIdle()
+        compose.runOnIdle { assertEquals(1, underlayClicks) }
         compose.mainClock.advanceTimeBy(400)
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()

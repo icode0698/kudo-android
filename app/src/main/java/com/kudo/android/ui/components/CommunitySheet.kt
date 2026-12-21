@@ -269,15 +269,17 @@ internal fun CommunitySheet(
             Box(Modifier.fillMaxSize()
                 .drawBehind {
                     val drag = (1f - offset / panelHeight).coerceIn(0f, 1f)
-                    // 进场由 enterAlpha 淡入（180ms），退场由 exitProgress 淡出（240ms，与面板位移同源），
+                    // 进场由 enterAlpha 淡入（240ms），退场由 exitProgress 淡出（240ms，与面板位移同源），
                     // 只在绘制期读状态：拖动/回弹/进出都不重组遮罩。
                     val enter = if (visibility.targetState) enterAlpha.value.coerceIn(0f, 1f) else 1f
                     val exit = if (!visibility.targetState) (1f - exitProgress.value).coerceIn(0f, 1f) else 1f
                     drawRect(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.38f * drag * enter * exit))
                 }
-                // 只在面板目标可见时可点：退出期间重复点击遮罩不会再触发一次 dismiss。
-                .clickable(enabled = dismissEnabled && visibility.targetState, interactionSource = null, indication = null,
-                    onClickLabel = "关闭弹窗") { if (dismissEnabled) dismiss() }
+                // 只在面板目标可见时挂点击节点：退出期整个 clickable 撤掉（而不是 enabled=false），
+                // 不残留会消费 down 的 pointerInput 节点（Compose 1.10 的 disabled clickable 仍会
+                // awaitFirstDown().consume()），触摸直接穿透到下层内容，关闭动画期间即可滑底层列表。
+                .then(if (dismissEnabled && visibility.targetState) Modifier.clickable(interactionSource = null,
+                    indication = null, onClickLabel = "关闭弹窗") { dismiss() } else Modifier)
                 .testTag("modal-scrim"))
             Column(Modifier.align(Alignment.BottomCenter).padding(start = safe.calculateLeftPadding(LayoutDirection.Ltr), end = safe.calculateRightPadding(LayoutDirection.Ltr))
                 .widthIn(max = 600.dp).fillMaxWidth()

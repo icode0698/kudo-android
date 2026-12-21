@@ -115,6 +115,9 @@ Status: implemented
 - 保留根 `fadeOut`、只把 `exitProgress` 时长拉长到覆盖淡出：整屏 alpha 层仍在，每帧整屏离屏合成不消失，放弃。
 - 用 `graphicsLayer { alpha }` 做遮罩淡出：额外引入一个合成层且仍需组合期读进度，改用 `drawBehind` 只在绘制期重绘遮罩矩形，组合与布局都不受影响。
 - Step 3 先删 `.clip(panelShape)` 而暂留默认 `Shadow`：原本被外层 clip 裁掉的默认阴影会立刻显形（面板外一圈浑浊光晕），与「视觉无变化」目标冲突，必须 `shadow = null` 与删 clip 同笔落地，放弃分开做。
+- 退出期遮罩只保留 `clickable(enabled = false)` 而不撤节点：Compose 1.10.5 的 `clickable` 在禁用时仍挂 `detectTapAndPress` 并消费首个 down，触摸无法到达下层，跟 FlClash 的 `IgnorePointer` 行为不一致，放弃。
+- 退出期遮罩改 `pointerInput` 自己判断是否消费：需要额外节点与逻辑，且和「无节点即命中下层」的 Compose 语义重复，放弃。
+- 为穿透而升级 Compose 使用 `enableUserInteraction`，或用快照/自绘遮罩替代 `AnimatedVisibility`：改动面远大于一行条件修饰符，且与退出动画无关，放弃。
 
 ## Consequences
 
@@ -133,3 +136,5 @@ Status: implemented
 **第十一轮重点**：真机对照浅/深色 × 三种材质 + 半透明降级，折叠/展开 × 松手/遮罩/返回键关闭：面板只滑出不淡出是否接受、遮罩淡出是否与面板同步、圆角/边框/高光与改前截图是否有差异（删 clip 仅此处有差异风险，有差即只回退删 clip 一行）；进场应为面板从下滑入、遮罩淡入、内容高度稳定；`dumpsys gfxinfo <包名> framestats` 记录退出段修复前后对照。用例：`enteringSheetSlidesUpInLayoutChannelWithFrozenTravel`、`scrimTapDuringExitDoesNotDismissAgain` 及既有退出三条回归。
 
 **第十二轮（收尾统一）**：按用户要求把遮罩进场淡入从 `tween(180)` 统一为 `tween(240)`，与面板进入位移、退出位移和遮罩退出淡出保持同一时长；`enterAlpha` 仍只在遮罩 `drawBehind` 内读取，遮罩在 240ms 内与面板同帧淡入/滑入。其余行为、三材质与手势不变，`SheetGestureUiTest` 的 `enteringSheetSlidesUpInLayoutChannelWithFrozenTravel`（48ms/148ms 采样断言早期位置严格上移）在 240ms 下仍成立。
+
+**第十三轮（退出期触摸穿透）**：真机对照 FlClash（`ModalBarrier`/`_ModalScope` 在 reverse 动画期间用 `IgnorePointer` 包裹）发现，本应用关闭动画 240ms 内下层列表完全不能滑，必须等 `AnimatedVisibility` 移除内容。根因是遮罩 `Box` 即使 `clickable(enabled = false)` 仍挂着 `detectTapAndPress`，`awaitFirstDown().also { it.consume() }` 会吞掉 down 事件（Compose foundation 1.10.5 无 `enableUserInteraction`/IgnorePointer 子树 API，已核对源码，先前「disabled 可能穿透」的判断不成立）。方案①：遮罩改为 `.then(if (dismissEnabled && visibility.targetState) Modifier.clickable(...) else Modifier)`，退出期整个点击节点撤掉而非禁用，hit test 直接落到下层 `topic-posts`/底层可点击内容；同时 `visibility.targetState` 翻转时遮罩参与一次重组，成本仅遮罩自身。注意只对「面板上方空白区」立即可滑：展开态面板本体仍由自身的 `nestedScroll`/`pointerInput`/LazyColumn 拦截触摸，属于面板内部而非遮罩问题。`SheetGestureUiTest` 新增 `scrimPassesTouchThroughToUnderlyingContentDuringExit`（可见期点遮罩只 dismiss 不穿透；退出期同一点击命中下层可点击内容）。未改返回键、`BackHandler(visibility.targetState)` 门控、面板本体命中与手势状态机。
