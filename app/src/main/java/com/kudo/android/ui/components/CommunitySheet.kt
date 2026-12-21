@@ -231,10 +231,11 @@ internal fun CommunitySheet(
         // 退出位移进度注册在同一个 Transition 上，只驱动下方 .offset 的布局位移：
         // 退出不再走 animateEnterExit 的 placeWithLayer 位移层，与拖动/展开同构。
         // 进度只在布局 lambda 内读取，组合期不读，退出期不触发重组。
+        // AnimatedVisibility 作用域里的 transition 是 Transition<EnterExitState>，不是 Boolean。
         val exitProgress = transition.animateFloat(
             transitionSpec = { tween(240) },
             label = "sheetExitSlide"
-        ) { visible -> if (visible) 0f else 1f }
+        ) { state -> if (state == EnterExitState.Visible) 0f else 1f }
         LaunchedEffect(visibility.targetState) { if (visibility.targetState) focus.requestFocus() }
         BoxWithConstraints(Modifier.fillMaxSize().imePadding()) {
             val safe = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal).asPaddingValues()
