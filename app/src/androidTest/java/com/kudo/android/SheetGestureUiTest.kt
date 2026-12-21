@@ -443,13 +443,70 @@ class SheetGestureUiTest {
         compose.runOnIdle { visibility.targetState = false }
         compose.mainClock.advanceTimeBy(200)
         compose.waitForIdle()
-        // 外层 fadeOut(180) 已结束，但退出位移（240ms）注册在同一个 Transition 上，
-        // 面板在 200ms 时必须仍存在，避免退出侧移除 slideOutVertically 后总时长被缩到 180ms。
+        // 根节点不再套 fadeIn/fadeOut，退出时长只由注册在同一个 Transition 上的
+        // 240ms 位移进度决定；面板在 200ms 时必须仍存在，避免移除外层淡出后被提前移除。
         sheet.assertExists()
         compose.mainClock.advanceTimeBy(100)
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
         sheet.assertDoesNotExist()
+    }
+
+    @Test fun enteringSheetSlidesUpInLayoutChannelWithFrozenTravel() {
+        val visibility = MutableTransitionState(false)
+        compose.setContent { KudoTheme(DisplaySettings()) {
+            CommunitySheet(visibility, "进入动画", { visibility.targetState = false }) {
+                Column(Modifier.fillMaxWidth()) {
+                    repeat(3) { Text("行 $it", Modifier.fillMaxWidth().height(48.dp)) }
+                }
+            }
+        } }
+        compose.mainClock.autoAdvance = false
+        compose.runOnIdle { visibility.targetState = true }
+        compose.mainClock.advanceTimeBy(48)
+        compose.waitForIdle()
+        compose.onNodeWithTag("modal-scrim").assertExists()
+        val early = compose.onNodeWithTag("liquid-action-sheet").getUnclippedBoundsInRoot()
+        compose.mainClock.advanceTimeBy(100)
+        compose.waitForIdle()
+        val mid = compose.onNodeWithTag("liquid-action-sheet").getUnclippedBoundsInRoot()
+        compose.mainClock.advanceTimeBy(400)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        val settled = compose.onNodeWithTag("liquid-action-sheet").getUnclippedBoundsInRoot()
+        // 进入位移并入 .offset 布局通道后，面板从下方向上单调滑入，面板高度进入期间不变。
+        assertTrue("entering sheet must slide upward: early=${early.top} mid=${mid.top} settled=${settled.top}",
+            early.top > mid.top + 1.dp && mid.top > settled.top + 10.dp)
+        assertEquals("enter slide must not resize panel",
+            (settled.bottom - settled.top).value, (mid.bottom - mid.top).value, 1f)
+    }
+
+    @Test fun scrimTapDuringExitDoesNotDismissAgain() {
+        val visibility = MutableTransitionState(true)
+        var dismissed = 0
+        compose.setContent { KudoTheme(DisplaySettings()) {
+            CommunitySheet(visibility, "退出遮罩", { dismissed++; visibility.targetState = false },
+                expandable = true, expandedTopInset = 64.dp) {
+                Column(Modifier.fillMaxWidth()) {
+                    repeat(2) { Text("回复 $it", Modifier.fillMaxWidth().height(48.dp)) }
+                }
+            }
+        } }
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag("modal-scrim").performTouchInput { click(Offset(2f, 2f)) }
+        compose.mainClock.advanceTimeBy(32)
+        compose.waitForIdle()
+        assertEquals("first scrim tap dismisses once", 1, dismissed)
+        // 退出期间遮罩不再可点，重复点击不会再次调用 dismiss。
+        compose.onNodeWithTag("modal-scrim").performTouchInput { click(Offset(2f, 2f)) }
+        compose.mainClock.advanceTimeBy(16)
+        compose.waitForIdle()
+        assertEquals("scrim tap during exit must not dismiss again", 1, dismissed)
+        compose.mainClock.advanceTimeBy(400)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        compose.onNodeWithTag("liquid-action-sheet").assertDoesNotExist()
     }
 
     @Test fun expandedSheetDismissKeepsPanelHeightAndMovesDownward() {

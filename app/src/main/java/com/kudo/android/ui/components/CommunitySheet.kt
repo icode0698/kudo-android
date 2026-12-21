@@ -13,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.luminance
@@ -69,6 +70,9 @@ internal fun CommunitySheet(
     // 静止态面板实测高度。入场动画与内容加载期间会变化，首次手势当帧定型；之后面板高度恒为终值。
     var restPanelPx by remember { mutableFloatStateOf(0f) }
     var pinned by remember { mutableStateOf(false) }
+    // 非展开面板进入位移的取样距离：进场首帧按实测高度冻结，内容晚到长高也不改变行程。
+    // 注意系统返回键/遮罩关闭后的重新打开会重建 AnimatedVisibility 内容，这里随之归零重新取样。
+    var enterTravelPx by remember { mutableFloatStateOf(0f) }
     // 展开与到顶后下滑关闭使用独立阈值：展开 20dp 便于起手，关闭保持 40dp 避免到顶后轻微回拖误触。
     val expandThreshold = with(density) { 20.dp.toPx() }
     val dismissThreshold = with(density) { 40.dp.toPx() }
@@ -227,19 +231,31 @@ internal fun CommunitySheet(
     // 晚到的回复不会因为「入场动画结束即定型」而停在占位高度上。
     // 定型后折叠视觉不变：面板高度变 expandedHeight 的同时 .offset 补上 expandLimit，
     // 顶部仍停在 maxHeight - restPanelPx，用户看到的折叠位置逐像素一致；且此后整段手势不再改布局。
-    AnimatedVisibility(visibility, modifier.fillMaxSize(), enter = fadeIn(tween(180)), exit = fadeOut(tween(180))) {
-        // 退出位移进度注册在同一个 Transition 上，只驱动下方 .offset 的布局位移：
-        // 退出不再走 animateEnterExit 的 placeWithLayer 位移层，与拖动/展开同构。
-        // 进度只在布局 lambda 内读取，组合期不读，退出期不触发重组。
-        // AnimatedVisibility 作用域里的 transition 是 Transition<EnterExitState>，不是 Boolean。
+    // 进场与退场都不再用根节点的 fadeIn/fadeOut：那会给整屏（连同玻璃 RenderEffect 子树）套 alpha 层，
+    // 退出时每帧整屏离屏合成。面板改为只位移不淡出；遮罩透明度改在 drawBehind 里按进度画，不触发重组。
+    // AnimatedVisibility 作用域里的 transition 是 Transition<EnterExitState>，不是 Boolean。
+    AnimatedVisibility(visibility, modifier.fillMaxSize(), enter = EnterTransition.None, exit = ExitTransition.None) {
+        // 进入位移与退出位移都注册在同一个 Transition 上，只驱动下方 .offset 的布局位移：
+        // 与拖动/展开同构（placement-only，不重测子树、不改 backdrop 采样源、不新增 placeWithLayer 位移层）。
+        // 三个进度只在布局 lambda 或绘制 lambda 内读取，组合期不读，动画期不触发重组。
+        val enterFraction = transition.animateFloat(
+            transitionSpec = { tween(240) },
+            label = "sheetEnterSlide"
+        ) { state -> if (state == EnterExitState.Visible) 1f else 0f }
         val exitProgress = transition.animateFloat(
             transitionSpec = { tween(240) },
             label = "sheetExitSlide"
         ) { state -> if (state == EnterExitState.Visible) 0f else 1f }
+        // 遮罩进场淡入 180ms（原来由根 fadeIn 承担），只在遮罩绘制期读取。
+        val enterAlpha = transition.animateFloat(
+            transitionSpec = { tween(180) },
+            label = "sheetScrimEnter"
+        ) { state -> if (state == EnterExitState.Visible) 1f else 0f }
         LaunchedEffect(visibility.targetState) { if (visibility.targetState) focus.requestFocus() }
         BoxWithConstraints(Modifier.fillMaxSize().imePadding()) {
+            val maxHeightPx = with(density) { maxHeight.toPx() }
             val safe = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal).asPaddingValues()
-            LaunchedEffect(maxHeight) { availableHeight = with(density) { maxHeight.toPx() } }
+            LaunchedEffect(maxHeight) { availableHeight = maxHeightPx }
             val collapsedHeight = (maxHeight - safe.calculateTopPadding() - 12.dp).coerceAtLeast(48.dp) * maxHeightFraction
             val expandedHeight = if (expandable && expandedTopInset != Dp.Unspecified)
                 (maxHeight - expandedTopInset).coerceAtLeast(48.dp) else collapsedHeight
@@ -250,42 +266,53 @@ internal fun CommunitySheet(
             val panelTarget = if (growing) expandedHeight else 0.dp
             val panelMin = if (growing) panelTarget else 0.dp
             val panelMax = if (growing) panelTarget else collapsedHeight
-            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.38f * (1f - offset / panelHeight).coerceIn(0f, 1f)))
-                .clickable(interactionSource = null, indication = null, onClickLabel = "关闭弹窗") { if (dismissEnabled) dismiss() }
+            Box(Modifier.fillMaxSize()
+                .drawBehind {
+                    val drag = (1f - offset / panelHeight).coerceIn(0f, 1f)
+                    // 进场由 enterAlpha 淡入（180ms），退场由 exitProgress 淡出（240ms，与面板位移同源），
+                    // 只在绘制期读状态：拖动/回弹/进出都不重组遮罩。
+                    val enter = if (visibility.targetState) enterAlpha.value.coerceIn(0f, 1f) else 1f
+                    val exit = if (!visibility.targetState) (1f - exitProgress.value).coerceIn(0f, 1f) else 1f
+                    drawRect(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.38f * drag * enter * exit))
+                }
+                // 只在面板目标可见时可点：退出期间重复点击遮罩不会再触发一次 dismiss。
+                .clickable(enabled = dismissEnabled && visibility.targetState, interactionSource = null, indication = null,
+                    onClickLabel = "关闭弹窗") { if (dismissEnabled) dismiss() }
                 .testTag("modal-scrim"))
             Column(Modifier.align(Alignment.BottomCenter).padding(start = safe.calculateLeftPadding(LayoutDirection.Ltr), end = safe.calculateRightPadding(LayoutDirection.Ltr))
                 .widthIn(max = 600.dp).fillMaxWidth()
                 .heightIn(min = panelMin, max = panelMax)
                 .then(if (animateContentHeight && !growing) Modifier.animateContentSize(spring(stiffness = Spring.StiffnessMediumLow)) else Modifier)
-                // 可展开面板的进入位移取固定的屏幕高度，不再取面板当前高度：
-                // 否则弹出动画期间展开导致面板高度变化，slideIn 会重新取样而重播。
-                // 退出位移不在这里，改走下方 .offset 的布局位移通道，与拖动/展开同构。
-                .animateEnterExit(
-                    enter = slideInVertically(tween(240)) { if (expandable) with(density) { maxHeight.toPx().roundToInt() } else it })
-                // 展开行程与关闭/归位行程统一在 layout phase 提交位移：
+                // 进入行程、展开行程与关闭/归位行程统一在 layout phase 提交位移：
                 // graphicsLayer 在 draw phase 生效，而列表 item 在 layout phase measure，
                 // 到顶交接帧会出现「面板先到顶、列表晚一帧才动」的可见延迟；合并为同一个
-                // .offset 后两者同帧呈现，且 placement 不重新 measure 子树、不改 backdrop 采样源。
+                // .offset 后同帧呈现，且 placement 不重新 measure 子树、不改 backdrop 采样源。
+                // 进入不再走 animateEnterExit 的 placeWithLayer 位移层：展开面板取样固定屏幕高度
+                // （弹出期间高度变化不重取样），其它面板取进场首帧冻结的实测高度。
                 .offset {
                     val lift = if (expandable && pinned) (expandLimitPx() - panelExpand).coerceAtLeast(0f) else 0f
-                    // 退出行程取面板顶到容器下沿的实际剩余距离，折叠态不再多滑一整屏；
-                    // 只在退出（targetState=false）时叠加，进入侧 slideInVertically 不受影响。
+                    // 退出行程取面板顶到容器下沿的实际剩余距离，折叠态不再多滑一整屏。
                     val travel = (panelHeight - offset - lift).coerceAtLeast(0f)
                     val exitLift = if (!visibility.targetState) exitProgress.value * travel else 0f
-                    IntOffset(0, (offset + lift + exitLift).roundToInt())
+                    val enterTravel = if (expandable) maxHeightPx else enterTravelPx
+                    val enterLift = if (visibility.targetState) (1f - enterFraction.value).coerceIn(0f, 1f) * enterTravel else 0f
+                    IntOffset(0, (offset + lift + exitLift + enterLift).roundToInt())
                 }
                 .onSizeChanged { size ->
                     panelHeight = size.height.toFloat().coerceAtLeast(1f)
+                    if (!expandable && enterTravelPx == 0f && size.height > 0) enterTravelPx = size.height.toFloat()
                     // 折叠态实测高度用于计算展开行程；一旦定型就不再跟随尺寸变化。
                     if (expandable && !pinned) restPanelPx = size.height.toFloat()
                 }
-                .clip(panelShape)
-                .then(if (backdrop != null) Modifier.drawBackdrop(backdrop, shape = { panelShape }, effects = {
+                // backdrop 路径由 DrawBackdropNode 自带的 Offscreen+shape 裁切承担面板圆角；
+                // 降级路径（无 backdrop）仍用 clip 保住圆角背景。
+                // shadow = null：默认阴影本来就被裁在面板外不可见，关掉后每帧少录一层带 BlurMaskFilter 的离屏层。
+                .then(if (backdrop != null) Modifier.drawBackdrop(backdrop, shape = { panelShape }, shadow = null, effects = {
                     if (canBlur) blur((if (light) 18.dp else 10.dp).toPx())
                     if (canRefract) lens(20.dp.toPx(), 40.dp.toPx(), depthEffect = true)
                 }, onDrawSurface = {
                     drawRect(containerColor.copy(alpha = if (canBlur) surfaceAlpha ?: if (light) .68f else .52f else .94f))
-                }) else Modifier.background(containerColor))
+                }) else Modifier.clip(panelShape).background(containerColor))
                 .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = if (backdrop != null) .16f else .08f), panelShape)
                 .nestedScroll(nestedScroll).focusRequester(focus)
                 .focusProperties { onExit = { if (visibility.targetState && !inputBlocked) cancelFocusChange() } }.focusGroup()
