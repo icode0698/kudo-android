@@ -108,7 +108,7 @@ class DohSettingsUiTest {
         compose.onNodeWithContentDescription("管理 修改节点").performClick()
         compose.onNodeWithText("删除").performClick()
         compose.onNodeWithText("删除").performClick()
-        compose.runOnIdle { assertEquals(BuiltInDohServer, settings.configuration.value.selected); assertTrue(settings.configuration.value.customServers.isEmpty()) }
+        compose.runOnIdle { assertEquals(ShihuangDohServer, settings.configuration.value.selected); assertTrue(settings.configuration.value.customServers.isEmpty()) }
     }
     @Test fun vpnPauseIsVisibleAndClosingWhilePausedDoesNotRestore() {
         show()

@@ -16,14 +16,16 @@ data class DohServer(val id: String, val name: String, val url: String, val boot
 
 val BuiltInDohServer = DohServer("linuxdo-community", "社区 DoH", "https://edge.1molchuan.top/linuxdo")
 val ShihuangDohServer = DohServer("shihuang-doh", "始皇DoH", "https://kudo.ddd.oaifree.com/query-dns")
-val BuiltInDohServers = listOf(BuiltInDohServer, ShihuangDohServer)
+// 内置节点展示顺序与默认回退：始皇 DoH 在前且为默认，社区 DoH 次之。
+val BuiltInDohServers = listOf(ShihuangDohServer, BuiltInDohServer)
+val DefaultDohServer = ShihuangDohServer
 
-data class DohConfiguration(val enabled: Boolean = false, val selectedId: String = BuiltInDohServer.id,
+data class DohConfiguration(val enabled: Boolean = false, val selectedId: String = DefaultDohServer.id,
     val customServers: List<DohServer> = emptyList(), val vpnAutoSwitch: Boolean = true,
     val localSelection: Boolean = false, val atlas: Boolean = false) {
     val servers: List<DohServer> get() = BuiltInDohServers + customServers
-    val selected: DohServer get() = servers.firstOrNull { it.id == selectedId } ?: BuiltInDohServer
-    fun select(id: String): DohConfiguration = copy(selectedId = servers.firstOrNull { it.id == id }?.id ?: BuiltInDohServer.id)
+    val selected: DohServer get() = servers.firstOrNull { it.id == selectedId } ?: DefaultDohServer
+    fun select(id: String): DohConfiguration = copy(selectedId = servers.firstOrNull { it.id == id }?.id ?: DefaultDohServer.id)
     fun saveServer(server: DohServer): DohConfiguration {
         require(!server.builtIn) { "内置服务器不能修改" }
         val validated = validateDohServer(server.name, server.url, server.bootstrap.joinToString(","), server.id)
@@ -32,7 +34,7 @@ data class DohConfiguration(val enabled: Boolean = false, val selectedId: String
     fun removeServer(id: String): DohConfiguration {
         require(BuiltInDohServers.none { it.id == id }) { "内置服务器不能删除" }
         return copy(customServers = customServers.filterNot { it.id == id },
-            selectedId = if (selectedId == id) BuiltInDohServer.id else selectedId)
+            selectedId = if (selectedId == id) DefaultDohServer.id else selectedId)
     }
 }
 

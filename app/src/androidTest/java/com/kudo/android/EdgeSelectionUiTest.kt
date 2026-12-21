@@ -26,7 +26,7 @@ class EdgeSelectionUiTest {
         compose.onNodeWithTag("edge-atlas").assertIsOff().performClick()
         compose.runOnIdle {
             assertTrue(configuration.localSelection); assertTrue(configuration.atlas)
-            assertFalse(configuration.enabled); assertEquals(BuiltInDohServer, configuration.selected)
+            assertFalse(configuration.enabled); assertEquals(ShihuangDohServer, configuration.selected)
             network = DohNetworkState(enabled = true, vpn = true)
         }
         compose.onNodeWithTag("edge-status").assertTextContains("VPN", substring = true)

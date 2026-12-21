@@ -78,7 +78,7 @@ AppContainer 持有统一 DohNetwork，并应用于主站、Connect、Coil 图�
 
 - 设置提供“DNS over HTTPS”开关，首次安装默认关闭，关闭时不向第三方 DoH 服务发起预热查询。
 - 内置文章普通版 `https://edge.1molchuan.top/linuxdo`。文章明确说明旧 `/plus` 已回退普通版，因此不把两个路径当作两个独立节点，也不接入文章面向 AI 服务的中继能力。
-- 另内置“始皇DoH” `https://kudo.ddd.oaifree.com/query-dns`，来源为用户指定的[来源文章](https://idcflare.com/t/topic/39038)。内置节点统一由 `BuiltInDohServers` 列表管理，全部 ID 均禁止被自定义配置覆盖、编辑或删除；新增节点不切换现有选择，默认及失效选择回退仍为“社区 DoH”。持久化格式保持 version 1，升级时自动展示新增内置项。
+- 另内置“始皇DoH” `https://kudo.ddd.oaifree.com/query-dns`，来源为用户指定的[来源文章](https://idcflare.com/t/topic/39038)。内置节点统一由 `BuiltInDohServers` 列表管理，全部 ID 均禁止被自定义配置覆盖、编辑或删除。2026-12-21 调整：展示顺序改为始皇 DoH 在前、社区 DoH 在后，默认与失效选择回退改为“始皇 DoH”（`DefaultDohServer`）；之前已持久化的明确选择（含 `linuxdo-community`）保持不变。持久化格式保持 version 1，升级时自动展示内置项。
 - 内置节点只供选择、查看和检测；自定义节点支持新增、列表查看、编辑、删除和选用。字段为稳定 ID、名称、HTTPS DoH URL、可选 bootstrap IP。
 - URL 保留服务路径，使用标准 DNS wire format POST `application/dns-message`；仅有 JSON DNS 接口的服务不兼容。
 - 自定义 URL 必须为合法 HTTPS 地址，拒绝 userinfo 和 fragment；bootstrap 只接受合法 IP，不替换上游的 Host 或证书校验名称。带私人标识的服务器地址不进入普通日志。

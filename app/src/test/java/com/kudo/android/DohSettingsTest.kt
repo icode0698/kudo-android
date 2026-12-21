@@ -28,15 +28,16 @@ class DohSettingsTest {
     @Test fun defaultsOffAndRepairsCorruptOrDanglingSelection() {
         assertFalse(decodeDohConfiguration(null).enabled)
         assertEquals(DohConfiguration(), decodeDohConfiguration("invalid"))
-        assertEquals(BuiltInDohServer, decodeDohConfiguration("""{"version":1,"enabled":true,"selectedId":"missing"}""").selected)
+        assertEquals(DefaultDohServer, decodeDohConfiguration("""{"version":1,"enabled":true,"selectedId":"missing"}""").selected)
     }
-    @Test fun builtInListIncludesShihuangWithoutChangingTheDefault() {
+    @Test fun builtInListOrdersShihuangFirstAndDefaultsToIt() {
         val value = DohConfiguration()
-        assertEquals(listOf(BuiltInDohServer, ShihuangDohServer), value.servers)
+        assertEquals(listOf(ShihuangDohServer, BuiltInDohServer), value.servers)
         assertEquals("始皇DoH", ShihuangDohServer.name)
         assertEquals("https://kudo.ddd.oaifree.com/query-dns", ShihuangDohServer.url)
         assertTrue(value.servers.all { it.builtIn })
-        assertEquals(BuiltInDohServer, value.selected)
+        assertEquals(ShihuangDohServer, DefaultDohServer)
+        assertEquals(ShihuangDohServer, value.selected)
         assertEquals(BuiltInDohServer, decodeDohConfiguration("""{"version":1,"enabled":true,"selectedId":"linuxdo-community","servers":[]}""").selected)
     }
     @Test fun selectingShihuangRoundTripsAlongsideCustomServers() {
@@ -55,7 +56,7 @@ class DohSettingsTest {
         val edited = value.saveServer(server.copy(name = "修改", url = "https://dns.example/new"))
         assertEquals("修改", edited.selected.name)
         assertEquals(1, edited.customServers.size)
-        assertEquals(BuiltInDohServer, edited.removeServer(server.id).selected)
+        assertEquals(ShihuangDohServer, edited.removeServer(server.id).selected)
         assertTrue(edited.removeServer(server.id).enabled)
     }
     @Test fun rejectsInsecureCredentialsFragmentsAndNonIpBootstrap() {

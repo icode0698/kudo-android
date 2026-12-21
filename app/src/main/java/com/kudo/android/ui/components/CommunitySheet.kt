@@ -246,9 +246,9 @@ internal fun CommunitySheet(
             transitionSpec = { tween(240) },
             label = "sheetExitSlide"
         ) { state -> if (state == EnterExitState.Visible) 0f else 1f }
-        // 遮罩进场淡入 180ms（原来由根 fadeIn 承担），只在遮罩绘制期读取。
+        // 遮罩进场淡入 240ms（原来由根 fadeIn 承担），与面板进入位移、退出淡出统一，只在遮罩绘制期读取。
         val enterAlpha = transition.animateFloat(
-            transitionSpec = { tween(180) },
+            transitionSpec = { tween(240) },
             label = "sheetScrimEnter"
         ) { state -> if (state == EnterExitState.Visible) 1f else 0f }
         LaunchedEffect(visibility.targetState) { if (visibility.targetState) focus.requestFocus() }
