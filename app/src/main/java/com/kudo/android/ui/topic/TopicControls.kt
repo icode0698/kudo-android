@@ -61,7 +61,7 @@ import kotlin.math.roundToInt
 @Composable
 internal fun TopicTopBar(
     state: TopicState, enabled: Boolean, back: () -> Unit, user: (String) -> Unit,
-    follow: () -> Unit, more: () -> Unit, backEnabled: Boolean = enabled,
+    follow: () -> Unit, backEnabled: Boolean = enabled, more: () -> Unit,
 ) {
     val author = state.detail?.author
     val profile = state.authorProfile
