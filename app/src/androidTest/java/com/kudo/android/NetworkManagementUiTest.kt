@@ -133,7 +133,7 @@ class NetworkManagementUiTest {
         val bounds = slider.fetchSemanticsNode().boundsInRoot
         val cardBounds = card.fetchSemanticsNode().boundsInRoot
         val restingThumb = thumb.fetchSemanticsNode().boundsInRoot
-        val inset = restingThumb.width * .3f
+        val inset = restingThumb.width * .45f
         val margin = with(compose.density) { 18.dp.toPx() }
         val tolerance = with(compose.density) { 2.dp.toPx() }
 
@@ -151,7 +151,7 @@ class NetworkManagementUiTest {
             assertEquals("rail span must stay fixed while pressed", restingRail.left, pressedRail.left, tolerance)
             assertEquals("rail span must stay fixed while pressed", restingRail.right, pressedRail.right, tolerance)
             val pressedLeftEdge = restingThumb.left - restingThumb.width * .25f
-            assertEquals("pressed end sits 0.2 of pressed thumb width inside it",
+            assertEquals("pressed end sits 0.3 of pressed thumb width inside it",
                 inset, pressedRail.left - pressedLeftEdge, tolerance)
         } finally {
             slider.performTouchInput { cancel() }

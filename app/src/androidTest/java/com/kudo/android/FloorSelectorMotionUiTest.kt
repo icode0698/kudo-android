@@ -336,7 +336,7 @@ class FloorSelectorMotionUiTest {
         val bounds = slider.fetchSemanticsNode().boundsInRoot
         val restingThumb = thumb.fetchSemanticsNode().boundsInRoot
         val pressedHalf = restingThumb.width * .75f
-        val pressedInset = pressedHalf * .4f
+        val pressedInset = pressedHalf * .6f
         val tolerance = with(density) { 2.dp.toPx() }
 
         val restingRail = rail.fetchSemanticsNode().boundsInRoot
@@ -352,7 +352,7 @@ class FloorSelectorMotionUiTest {
             assertEquals("rail span must stay fixed while pressed", restingRail.left, pressedRail.left, tolerance)
             assertEquals("rail span must stay fixed while pressed", restingRail.right, pressedRail.right, tolerance)
             val pressedLeftEdge = restingThumb.left - restingThumb.width * .25f
-            assertEquals("pressed left end sits 0.2 of pressed thumb width inside it",
+            assertEquals("pressed left end sits 0.3 of pressed thumb width inside it",
                 pressedInset, pressedRail.left - pressedLeftEdge, tolerance)
         } finally {
             slider.performTouchInput { cancel() }
@@ -380,7 +380,7 @@ class FloorSelectorMotionUiTest {
             assertEquals("rail span must stay fixed at max floor while pressed", maxRail.right, pressedRail.right, tolerance)
             assertEquals("max floor fill must reach the fixed rail end while pressed", pressedRail.right, pressedFill.right, tolerance)
             val pressedRightEdge = maxRestingThumb.right + restingThumb.width * .25f
-            assertEquals("pressed right end sits 0.2 of pressed thumb width inside it",
+            assertEquals("pressed right end sits 0.3 of pressed thumb width inside it",
                 pressedInset, pressedRightEdge - pressedRail.right, tolerance)
         } finally {
             slider.performTouchInput { cancel() }

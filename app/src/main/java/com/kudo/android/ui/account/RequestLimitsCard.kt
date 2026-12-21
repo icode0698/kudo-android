@@ -122,6 +122,6 @@ private fun RequestLimitSlider(icon: ImageVector, title: String, description: St
                 progressBarRangeInfo = ProgressBarRangeInfo(value.toFloat(), valueRange, range.last - range.first - 1)
                 if (!enabled) disabled()
                 setProgress { if (enabled && it.isFinite()) { update(it.roundToInt().coerceIn(range)); true } else false }
-            }, enabled, trackEndInsetFraction = 0.2f)
+            }, enabled, trackEndInsetFraction = 0.3f)
     }
 }

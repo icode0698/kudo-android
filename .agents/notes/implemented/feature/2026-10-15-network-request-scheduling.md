@@ -34,7 +34,7 @@ RMX2202 / Android 13上的NetworkManagementUiTest 3项、RequestSchedulerDeviceT
 
 深色预设、自定义与液态玻璃重置弹窗截图为artifacts/network-management-{presets,custom,reset}.png，目视核对黄色选中、参数与面板排版。
 
-2026-12-21：三个自定义滑块与楼层滑块统一采用固定轨道区间（`trackEndInsetFraction = 0.2`，端点固定在按住按钮 60dp 内 12dp 处，不随按压伸缩）。此前滑块位于图标（22dp）与14dp文字缩进之后，左缘距卡片54dp、右缘距卡片18dp，按住按钮在两端时与卡片边距不对称；现将滑块移出图标+文字列，改为标题行下方独占一行并填满卡片 18dp 内边距，左缘扩展36dp。按压后按钮左/右贴边到卡片边缘均为18dp，轨道左右端点对称内缩 12dp。`RequestLimitsCard` 增加 `request-limits-card` 测试标记，`NetworkManagementUiTest` 新增 `customSliderTrackStaysInsidePressedThumbAndIsSymmetricInCard` 验证卡片左右边距一致、轨道固定端点内缩及按住时端点在按钮内 0.2。本机无 Android SDK，编译与真机验证待补。
+2026-12-21：三个自定义滑块与楼层滑块统一采用固定轨道区间（`trackEndInsetFraction = 0.3`，端点固定在按住按钮 60dp 内 18dp 处，不随按压伸缩）。此前滑块位于图标（22dp）与14dp文字缩进之后，左缘距卡片54dp、右缘距卡片18dp，按住按钮在两端时与卡片边距不对称；现将滑块移出图标+文字列，改为标题行下方独占一行并填满卡片 18dp 内边距，左缘扩展36dp。按压后按钮左/右贴边到卡片边缘均为18dp，轨道左右端点对称内缩 18dp。`RequestLimitsCard` 增加 `request-limits-card` 测试标记，`NetworkManagementUiTest` 新增 `customSliderTrackStaysInsidePressedThumbAndIsSymmetricInCard` 验证卡片左右边距一致、轨道固定端点内缩及按住时端点在按钮内 0.3。本机无 Android SDK，编译与真机验证待补。
 
 浅色130%字体下新增1项触摸用例通过（artifacts/network-management-touch-device.txt），验证预设换行、点击及拖动滑块后的持久化，以及重置按钮可见可用。对应light-large与reset-light-large截图目视检查通过，系统原有auto夜间模式未改。真机共9项通过；最终Debug/测试包构建和Lint通过（artifacts/network-management-final-checks.txt），0 errors / 46 warnings / 1 hint，与任务前基线一致。
 

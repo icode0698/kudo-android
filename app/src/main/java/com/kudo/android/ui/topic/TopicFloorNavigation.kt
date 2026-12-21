@@ -55,7 +55,7 @@ internal fun FloorNavigationBar(
                 onValueChange = { change(it.roundToInt().coerceIn(1, highest).toString()) },
                 valueRange = 1f..highest.toFloat(), backdrop = backdrop,
                 enabled = !jumping,
-                trackEndInsetFraction = 0.2f,
+                trackEndInsetFraction = 0.3f,
                 modifier = Modifier.weight(1f).height(48.dp).testTag("floor-slider")
                     .semantics {
                         contentDescription = "选择楼层"
