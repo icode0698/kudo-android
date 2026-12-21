@@ -266,6 +266,19 @@ class TopicFloorNavigationUiTest {
         compose.runOnIdle { assertEquals(1, requests) }
     }
 
+    @Test fun topBarBackExitsTopicWhileFloorSelectorIsExpanded() {
+        val state = TopicState(detail, false)
+        var backCalls = 0
+        compose.setContent { KudoTheme(DisplaySettings()) {
+            TopicScreen(state, GlassMode.TRANSLUCENT, { backCalls++ }, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, readingEnabled = false)
+        } }
+        openFloorEditor()
+        compose.onNodeWithContentDescription("返回").assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(1, backCalls) }
+        floorInput().assertExists()
+        compose.onNodeWithContentDescription("更多").assertIsNotEnabled()
+    }
+
     @Test fun narrowDarkLargeTextKeepsAllControlsAndFailureKeepsTheForm() {
         var state by mutableStateOf(TopicState(detail.copy(highestPostNumber = 120000), false))
         var mode by mutableStateOf(GlassMode.LIQUID)

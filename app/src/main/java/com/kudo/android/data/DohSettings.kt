@@ -16,7 +16,6 @@ data class DohServer(val id: String, val name: String, val url: String, val boot
 
 val BuiltInDohServer = DohServer("linuxdo-community", "社区 DoH", "https://edge.1molchuan.top/linuxdo")
 val ShihuangDohServer = DohServer("shihuang-doh", "始皇DoH", "https://kudo.ddd.oaifree.com/query-dns")
-// 内置节点展示顺序与默认回退：始皇 DoH 在前且为默认，社区 DoH 次之。
 val BuiltInDohServers = listOf(ShihuangDohServer, BuiltInDohServer)
 val DefaultDohServer = ShihuangDohServer
 

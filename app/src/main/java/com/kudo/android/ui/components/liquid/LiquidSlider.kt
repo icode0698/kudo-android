@@ -4,7 +4,8 @@
  * https://github.com/Kyant0/AndroidLiquidGlass
  * Changes: package/internal visibility, theme accent, enabled state,
  * full-height tap target, current callbacks and single-value range handling,
- * endpoint thumb centred on the track ends with rail and fill on one span.
+ * endpoint thumb centred on the track ends with rail and fill on one span,
+ * optional pressed track reveal beyond the thumb edges.
  * Full license: app/src/main/assets/licenses/backdrop-demo-LICENSE.txt
  */
 package com.kudo.android.ui.components.liquid
@@ -17,7 +18,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -40,6 +40,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastCoerceIn
@@ -68,6 +69,7 @@ internal fun LiquidSlider(
     backdrop: Backdrop,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    pressRevealFraction: Float = 0f,
 ) {
     val isLightTheme = !isSystemInDarkTheme()
     val accentColor = LogoYellow
@@ -94,15 +96,13 @@ internal fun LiquidSlider(
         val thumbWidthPx = with(density) { thumbWidth.roundToPx() }
         val pressedHalf = thumbWidthPx * pressedScale / 2f
         val effectiveTrack = (trackWidth - 2f * pressedHalf).coerceAtLeast(1f)
-        // Rail and fill share one span: the thumb centre's travel, from pressedHalf to
-        // trackWidth - pressedHalf. At 0/1 both end exactly under the thumb centre, so
-        // no rail is ever left outside the fill. Keeping the rail on a wider span would
-        // rely on the thumb hiding it, which fails while pressed (the thumb turns into
-        // transparent glass) and while it is squeezed during a settle fling.
-        val fillInset = with(density) { pressedHalf.toDp() }
+        // Rail and fill share one span: at rest [pressedHalf, trackWidth - pressedHalf]
+        // ends under the thumb centre; while pressed it expands symmetrically to
+        // [-revealPx, trackWidth + revealPx] and fill stays span * progress.
+        val revealPx = 2f * pressedHalf * pressRevealFraction
+
         val latestEffectiveTrack by rememberUpdatedState(effectiveTrack)
         val latestPressedHalf by rememberUpdatedState(pressedHalf)
-
         val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
         val animationScope = rememberCoroutineScope()
         var didDrag by remember { mutableStateOf(false) }
@@ -150,6 +150,15 @@ internal fun LiquidSlider(
                 }
         }
 
+        val trackSpan = Modifier.fillMaxWidth().height(6f.dp).layout { measurable, constraints ->
+            val extra = if (revealPx > 0f) (pressedHalf + revealPx) * dampedDragAnimation.pressProgress else 0f
+            val start = (pressedHalf - extra).fastRoundToInt()
+            val span = (constraints.maxWidth - 2f * pressedHalf + 2f * extra).fastRoundToInt()
+            val placeable = measurable.measure(Constraints.fixed(span.coerceAtLeast(0), constraints.maxHeight))
+            layout(constraints.maxWidth, placeable.height) {
+                placeable.place(start, 0)
+            }
+        }
         Box(Modifier.fillMaxWidth().height(48.dp)
             .pointerInput(dampedDragAnimation, enabled) {
                 if (canInteract) detectTapGestures { position ->
@@ -161,13 +170,7 @@ internal fun LiquidSlider(
                 }
             }
             .layerBackdrop(trackBackdrop), contentAlignment = Alignment.CenterStart) {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = fillInset)
-                    .height(6f.dp),
-                contentAlignment = Alignment.CenterStart
-            ) {
+            Box(trackSpan, contentAlignment = Alignment.CenterStart) {
                 Box(
                     Modifier
                         .testTag("liquid-slider-rail")
@@ -177,13 +180,7 @@ internal fun LiquidSlider(
                 )
             }
 
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = fillInset)
-                    .height(6f.dp),
-                contentAlignment = Alignment.CenterStart
-            ) {
+            Box(trackSpan, contentAlignment = Alignment.CenterStart) {
                 Box(
                     Modifier
                         .testTag("liquid-slider-fill")

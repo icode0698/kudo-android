@@ -316,6 +316,64 @@ class FloorSelectorMotionUiTest {
         assertTrue("最大位置拇指右侧不应再露出轨道：$leaked", leaked.isEmpty())
     }
 
+    @Test fun pressedFloorSliderRevealsTrackBeyondPressedThumbEdges() {
+        var raw by mutableStateOf("1")
+        var density = Density(1f)
+        compose.setContent {
+            density = LocalDensity.current
+            KudoTheme(DisplaySettings(theme = ThemeMode.DARK)) {
+                val backdrop = rememberLayerBackdrop()
+                Box(Modifier.fillMaxSize().background(Color.Black).layerBackdrop(backdrop), contentAlignment = Alignment.Center) {
+                    FloorNavigationBar(raw, { raw = it }, 5, false, null, {}, backdrop, GlassMode.TRANSLUCENT,
+                        Modifier.fillMaxWidth().padding(16.dp))
+                }
+            }
+        }
+        val slider = compose.onNodeWithTag("floor-slider", useUnmergedTree = true)
+        val thumb = compose.onNodeWithTag("liquid-slider-thumb", useUnmergedTree = true)
+        val rail = compose.onNodeWithTag("liquid-slider-rail", useUnmergedTree = true)
+        val fill = compose.onNodeWithTag("liquid-slider-fill", useUnmergedTree = true)
+        val bounds = slider.fetchSemanticsNode().boundsInRoot
+        val restingThumb = thumb.fetchSemanticsNode().boundsInRoot
+        val pressedHalf = restingThumb.width * .75f
+        val reveal = pressedHalf * .4f
+        val tolerance = with(density) { 2.dp.toPx() }
+
+        compose.mainClock.autoAdvance = false
+        try {
+            slider.performTouchInput { down(Offset(restingThumb.center.x - bounds.left, centerY)) }
+            repeat(45) { frame() }
+            val pressedRail = rail.fetchSemanticsNode().boundsInRoot
+            assertEquals("pressed rail left edge must extend 0.2x pressed thumb width past its left edge",
+                bounds.left - reveal, pressedRail.left, tolerance)
+            assertEquals("pressed rail right edge must extend 0.2x pressed thumb width past its right edge",
+                bounds.right + reveal, pressedRail.right, tolerance)
+        } finally {
+            slider.performTouchInput { cancel() }
+            compose.mainClock.autoAdvance = true
+        }
+        compose.waitForIdle()
+        assertEquals("resting rail must return to the thumb centre span",
+            bounds.left + pressedHalf, rail.fetchSemanticsNode().boundsInRoot.left, tolerance)
+
+        compose.runOnIdle { raw = "5" }
+        compose.waitForIdle()
+        val maxCenter = thumb.fetchSemanticsNode().boundsInRoot.center.x - bounds.left
+        compose.mainClock.autoAdvance = false
+        try {
+            slider.performTouchInput { down(Offset(maxCenter, centerY)) }
+            repeat(45) { frame() }
+            val pressedFill = fill.fetchSemanticsNode().boundsInRoot
+            val pressedRail = rail.fetchSemanticsNode().boundsInRoot
+            assertEquals("pressed max floor fill must reach past the pressed thumb right edge",
+                bounds.right + reveal, pressedFill.right, tolerance)
+            assertEquals("fill and rail must share the pressed span", pressedRail.right, pressedFill.right, tolerance)
+        } finally {
+            slider.performTouchInput { cancel() }
+            compose.mainClock.autoAdvance = true
+        }
+    }
+
     private fun yellowColumns(pixels: PixelMap): List<Int> {
         val center = pixels.height / 2
         return (0 until pixels.width).filter { x ->

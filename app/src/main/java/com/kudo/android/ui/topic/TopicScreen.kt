@@ -244,7 +244,7 @@ fun TopicScreen(state: TopicState, glass: GlassMode, back: () -> Unit, retry: ()
             .then(if (modalShowing) Modifier.clearAndSetSemantics {} else Modifier)
             .focusProperties { onEnter = { if (modalShowing) cancelFocusChange() } }.focusGroup()) {
             MaterialPageScaffold(modifier = Modifier.layerBackdrop(backdrop), header = {
-                TopicTopBar(state, !showing, back, user, follow) { detail?.let { actions.openDetail(it.id, it.originalPost, bookmark) } }
+                TopicTopBar(state, !showing, { keyboard?.hide(); back() }, user, follow, backEnabled = !modalShowing) { detail?.let { actions.openDetail(it.id, it.originalPost, bookmark) } }
                 returnTopError?.let { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
             }) { padding ->
