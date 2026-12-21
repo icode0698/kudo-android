@@ -422,7 +422,8 @@ class SheetGestureUiTest {
         // 旧实现按 maxHeight（整屏高）取样，半程位移就已超过面板高度。
         assertTrue("dismiss slide must move downward: moved=$moved", moved > 4.dp)
         assertTrue("collapsed dismiss must stay within panel height: moved=$moved panel=$panelHeight", moved < panelHeight)
-        compose.mainClock.advanceTimeBy(300)
+        // 零速临界阻尼弹簧收尾约 506ms，占位动画留余量到 580ms 才移除内容。
+        compose.mainClock.advanceTimeBy(700)
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
         sheet.assertDoesNotExist()
@@ -444,10 +445,13 @@ class SheetGestureUiTest {
         compose.runOnIdle { visibility.targetState = false }
         compose.mainClock.advanceTimeBy(200)
         compose.waitForIdle()
-        // 根节点不再套 fadeIn/fadeOut，退出时长只由注册在同一个 Transition 上的
-        // 240ms 位移进度决定；面板在 200ms 时必须仍存在，避免移除外层淡出后被提前移除。
+        // 退出进度改由临界阻尼弹簧驱动（零速收尾约 506ms），占位弹簧同参数延后移除内容；
+        // 不再是原来的 240ms tween，面板在 200ms 与 420ms 时都必须仍存在。
         sheet.assertExists()
-        compose.mainClock.advanceTimeBy(100)
+        compose.mainClock.advanceTimeBy(220)
+        compose.waitForIdle()
+        sheet.assertExists()
+        compose.mainClock.advanceTimeBy(220)
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
         sheet.assertDoesNotExist()
@@ -504,7 +508,7 @@ class SheetGestureUiTest {
         compose.mainClock.advanceTimeBy(16)
         compose.waitForIdle()
         assertEquals("scrim tap during exit must not dismiss again", 1, dismissed)
-        compose.mainClock.advanceTimeBy(400)
+        compose.mainClock.advanceTimeBy(700)
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
         compose.onNodeWithTag("liquid-action-sheet").assertDoesNotExist()
@@ -537,7 +541,7 @@ class SheetGestureUiTest {
         compose.mainClock.advanceTimeBy(32)
         compose.waitForIdle()
         compose.runOnIdle { assertEquals(1, underlayClicks) }
-        compose.mainClock.advanceTimeBy(400)
+        compose.mainClock.advanceTimeBy(700)
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
         compose.onNodeWithTag("liquid-action-sheet").assertDoesNotExist()
@@ -577,7 +581,90 @@ class SheetGestureUiTest {
         // 退出位移并入 .offset 布局通道后，面板尺寸保持不变、位置逐帧单调下移，起点不向上回跳。
         assertEquals("panel height must stay fixed during dismiss", expandedHeight.value, (mid.bottom - mid.top).value, 1f)
         assertTrue("dismiss must move downward: early=${early.top} mid=${mid.top}", early.top > expanded.top + 0.5.dp && mid.top > early.top + 1.dp)
-        compose.mainClock.advanceTimeBy(300)
+        compose.mainClock.advanceTimeBy(700)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        sheet.assertDoesNotExist()
+    }
+
+    @Test fun fastFlingDismissOutpacesSlowRelease() {
+        val visibility = MutableTransitionState(true)
+        var density = 1f
+        compose.setContent { KudoTheme(DisplaySettings()) {
+            density = LocalDensity.current.density
+            CommunitySheet(visibility, "退出速度", { visibility.targetState = false }) {
+                Column(Modifier.fillMaxWidth()) {
+                    repeat(6) { Text("回复 $it", Modifier.fillMaxWidth().height(48.dp)) }
+                }
+            }
+        } }
+        val sheet = compose.onNodeWithTag("liquid-action-sheet")
+        val handle = compose.onNodeWithTag("sheet-drag-handle")
+        compose.waitForIdle()
+        val settledTop = sheet.getUnclippedBoundsInRoot().top
+        compose.mainClock.autoAdvance = false
+        // 慢拖：同样的位移，但松手前停顿 400ms，松手速度接近 0，弹簧从静止开始收尾。
+        handle.performTouchInput {
+            down(center)
+            repeat(4) { moveBy(Offset(0f, 36f * density)); advanceEventTime(24) }
+            advanceEventTime(400)
+        }
+        handle.performTouchInput { up() }
+        compose.mainClock.advanceTimeBy(64)
+        compose.waitForIdle()
+        val slowMoved = (sheet.getUnclippedBoundsInRoot().top - settledTop).value
+        compose.mainClock.advanceTimeBy(1200)
+        compose.waitForIdle()
+        sheet.assertDoesNotExist()
+        // 重新打开后快甩：位移相同，松手速度很高（归一化后截断在 ω），64ms 时应明显走得更远。
+        compose.runOnIdle { visibility.targetState = true }
+        compose.mainClock.advanceTimeBy(800)
+        compose.waitForIdle()
+        sheet.assertExists()
+        val settledTopAgain = sheet.getUnclippedBoundsInRoot().top
+        handle.performTouchInput {
+            down(center)
+            repeat(4) { moveBy(Offset(0f, 36f * density)); advanceEventTime(16) }
+            up()
+        }
+        compose.mainClock.advanceTimeBy(64)
+        compose.waitForIdle()
+        val fastMoved = (sheet.getUnclippedBoundsInRoot().top - settledTopAgain).value
+        assertTrue("fast fling must outpace slow release: slow=$slowMoved fast=$fastMoved", fastMoved > slowMoved + 8f)
+        compose.mainClock.advanceTimeBy(700)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        sheet.assertDoesNotExist()
+    }
+
+    @Test fun reopenDuringExitRestoresSheetWithoutReset() {
+        val visibility = MutableTransitionState(true)
+        var disposed = false
+        compose.setContent { KudoTheme(DisplaySettings()) {
+            CommunitySheet(visibility, "退出重开", { visibility.targetState = false }) {
+                DisposableEffect(Unit) { onDispose { disposed = true } }
+                Column(Modifier.fillMaxWidth()) {
+                    repeat(2) { Text("回复 $it", Modifier.fillMaxWidth().height(48.dp)) }
+                }
+            }
+        } }
+        val sheet = compose.onNodeWithTag("liquid-action-sheet")
+        compose.waitForIdle()
+        val settledTop = sheet.getUnclippedBoundsInRoot().top
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag("modal-scrim").performTouchInput { click(Offset(20f, 20f)) }
+        compose.mainClock.advanceTimeBy(120)
+        compose.waitForIdle()
+        // 退出弹簧尚未收尾时重新打开：停回原位、内容不被销毁重建。
+        compose.runOnIdle { visibility.targetState = true }
+        compose.mainClock.advanceTimeBy(600)
+        compose.waitForIdle()
+        sheet.assertExists()
+        assertTrue("sheet content must not be disposed on mid-exit reopen", !disposed)
+        assertEquals(settledTop.value, sheet.getUnclippedBoundsInRoot().top.value, 2f)
+        // 重开后再关闭仍能正常走完退出弹簧。
+        compose.onNodeWithTag("modal-scrim").performTouchInput { click(Offset(20f, 20f)) }
+        compose.mainClock.advanceTimeBy(800)
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
         sheet.assertDoesNotExist()
