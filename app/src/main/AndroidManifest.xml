@@ -23,8 +23,9 @@
         android:name=".KudoApplication"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
-        android:icon="@drawable/ic_kudo"
+        android:icon="@mipmap/ic_launcher"
         android:label="${appLabel}"
+        android:roundIcon="@mipmap/ic_launcher"
         android:supportsRtl="true"
         android:theme="@style/Theme.Kudo"
         android:usesCleartextTraffic="true">

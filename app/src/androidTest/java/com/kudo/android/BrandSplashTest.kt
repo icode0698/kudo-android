@@ -128,7 +128,7 @@ class BrandSplashTest {
 
     @Test fun launchThemeDoesNotReplaceTheLauncherIcon() {
         val info = context.packageManager.getActivityInfo(ComponentName(context, MainActivity::class.java), 0)
-        assertEquals(R.drawable.ic_kudo, info.applicationInfo.icon)
+        assertEquals(R.mipmap.ic_launcher, info.applicationInfo.icon)
         assertEquals(R.style.Theme_Kudo_Starting, info.themeResource)
         val theme = ContextThemeWrapper(context, info.themeResource).theme
         val resolved = TypedValue()
