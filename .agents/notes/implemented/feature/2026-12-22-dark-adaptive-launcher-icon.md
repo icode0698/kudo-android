@@ -12,12 +12,12 @@ Status: implemented
 
 深色模式采用方案 A「品牌反转」：`mipmap-night-anydpi-v26/ic_launcher.xml` 引用深灰渐变背景（`#33343B → #15161A`，左上到右下）与品牌黄 K、白色圆点前景；monochrome 层共用。Android 没有官方“深色自适应启动图标”API，此 night 资源能否被 ColorOS 桌面在深浅切换时重新解析并刷新缓存需真机确认，若桌面不读取则仍由已具备的分层和 monochrome 层供系统重绘或取色兜底。
 
-`values-night/styles.xml` 为 `Theme.Kudo` 提供深色窗口背景 `#101113`、非浅色状态栏图标与 `Theme.Material.NoActionBar` 父主题，供 `MainActivity` 启动后及 `MiniAppActivity` 冷启动使用。音乐前台服务通知的 smallIcon 从彩色 `ic_kudo` 改为透明单色 `ic_notification`，避免系统对彩色小图标二次着色产生色块。
+`values-night/styles.xml` 为 `Theme.Kudo` 提供深色窗口背景 `#101113`、非浅色状态栏图标与 `Theme.Material.NoActionBar` 父主题，供 `MainActivity` 启动后及 `MiniAppActivity` 冷启动使用。音乐前台服务通知的 smallIcon 从旧式彩色矢量 `ic_kudo` 改为项目统一的自适应彩色资源 `ic_notification_color`，避免满幅黄底经系统 alpha 遮罩变成色块，并与其他消息 / 下载通知保持一致。
 
 ## Existing note audit
 
-[统一使用彩色自适应通知图标](../bug-fix/2026-10-15-unified-adaptive-notification-icons.md)继续负责通知资源 `ic_notification_color` 与 `ic_notification`，本次只新增启动图标并修正音乐通知 smallIcon，未改动通知彩色自适应资源。  
-[启动品牌连续变形与系统图标衔接](2026-10-20-brand-launch-morph.md)继续以 `ic_kudo` 作为变形终态；本次保留该文件，只改变桌面启动图标入口。  
+[统一使用彩色自适应通知图标](../bug-fix/2026-10-15-unified-adaptive-notification-icons.md)继续负责通知资源 `ic_notification_color` 与 `ic_notification`，本次只新增启动图标并把音乐通知 smallIcon 对齐到该彩色自适应资源，未改动通知资源本身。
+[启动品牌连续变形与系统图标衔接](2026-10-20-brand-launch-morph.md)继续以 `ic_kudo` 作为变形终态；本次保留该文件，只改变桌面启动图标入口。
 [关于入口归拢与双品牌页头](2026-10-10-about-settings.md)继续使用 `ic_kudo`，本次不引入应用内品牌图跟随深浅色切换。
 
 ## Alternatives considered

@@ -87,6 +87,7 @@ class MiniAppMusicFloatingUiTest {
             assertEquals(PlaybackState.STATE_PLAYING, media.playbackState?.state)
             val notification = context.getSystemService(NotificationManager::class.java).activeNotifications
                 .single { it.notification.category == Notification.CATEGORY_TRANSPORT }.notification
+            assertEquals(R.mipmap.ic_notification_color, notification.smallIcon.resId)
             assertEquals(media.sessionToken, notification.extras.getParcelable<android.media.session.MediaSession.Token>(Notification.EXTRA_MEDIA_SESSION))
             media.transportControls.pause()
             compose.waitUntil { MiniAppMusic.current?.state?.playing == false && media.playbackState?.state == PlaybackState.STATE_PAUSED }

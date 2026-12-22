@@ -127,7 +127,7 @@ class MiniAppMusicService : Service() {
         if (notificationKey == notificationInfo) return
         notificationKey = notificationInfo
 
-        val notification = Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_notification)
+        val notification = Notification.Builder(this, CHANNEL).setSmallIcon(R.mipmap.ic_notification_color)
             .setContentTitle(state.title.ifBlank { "小程序音乐" }).setContentText(state.artist)
             .setContentIntent(activity).setOngoing(state.playing).setOnlyAlertOnce(true).setShowWhen(false)
             .setVisibility(Notification.VISIBILITY_PUBLIC).setCategory(Notification.CATEGORY_TRANSPORT)
